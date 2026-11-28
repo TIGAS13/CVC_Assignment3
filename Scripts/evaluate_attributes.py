@@ -1,3 +1,4 @@
+import json
 import time
 import argparse
 from pathlib import Path
@@ -9,7 +10,10 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 import matplotlib.pyplot as plt
 
+import pandas as pd
 from sklearn.metrics import classification_report, confusion_matrix
+
+from lab_common import parse_utkface_name
 
 from model import MultiTaskFaceAttributes, AGE_GROUPS, EMOTIONS, age_to_group_idx
 from train_attributes import FaceAttributesDataset, load_samples, load_manifest_samples, evaluate, evaluate_sentiment
@@ -37,7 +41,7 @@ def save_emotion_figure(y_true, y_pred, metrics, tag, out_dir):
                     color="white" if cm_norm[i, j] > 0.5 else "black")
     fig.colorbar(im, ax=ax, fraction=0.046, label="Recall por classe")
     plt.tight_layout()
-    fig_path = out_dir / f"eval_{tag}_emotion.png"
+    fig_path = out_dir / "emotion_confusion.png"
     plt.savefig(fig_path, dpi=200)
     plt.close(fig)
     return fig_path
@@ -149,10 +153,45 @@ def main():
                                     labels=list(range(len(EMOTIONS))), target_names=EMOTIONS,
                                     digits=3, zero_division=0))
 
-    # Guardar gráficos
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    # Tudo o que é desta avaliação vai para results/eval/<tag>/ (lido pelo compare_attributes.py)
     tag = ckpt.get("tag") or (f"{backbone_name}_{crop_mode}" + ("_emo" if trained_sentiment else ""))
+    out_dir = Path(args.out_dir) / "eval" / tag
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    utk_df = pd.DataFrame({
+        "name": [Path(p).name for p, _, _ in val_samples],
+        "age": metrics["y_true"],
+        "gender": metrics["gender_true"],
+        "race": [parse_utkface_name(p)[2] for p, _, _ in val_samples],
+        "age_pred": metrics["y_pred"],
+        "gender_pred": metrics["gender_pred"],
+        "gender_prob": metrics["gender_prob"],
+    })
+    utk_df.to_csv(out_dir / "utk_predictions.csv", index=False)
+
+    summary = {
+        "tag": tag,
+        "backbone": backbone_name,
+        "crop_mode": crop_mode,
+        "checkpoint": str(args.checkpoint),
+        "epoch": ckpt.get("epoch"),
+        "utk_eval": utk_desc,
+        "params_m": params_m,
+        "latency_ms": latency_ms,
+        "device": str(device),
+        **{k: metrics[k] for k in ("mae", "rmse", "within_5", "age_group_acc", "gender_acc")},
+    }
+    if sent_metrics is not None:
+        emo_df = pd.DataFrame(sent_metrics["sent_prob"], columns=[f"p_{e}" for e in EMOTIONS])
+        emo_df.insert(0, "pred", sent_metrics["sent_pred"])
+        emo_df.insert(0, "label", sent_metrics["sent_true"])
+        emo_df.insert(0, "path", [p for p, _ in aff_ds.samples])
+        emo_df.to_csv(out_dir / "emotion_predictions.csv", index=False)
+        summary.update({"affectnet_split": args.affectnet_split,
+                        "sent_acc": sent_metrics["sent_acc"], "sent_f1": sent_metrics["sent_f1"]})
+    with open(out_dir / "metrics.json", "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2, ensure_ascii=False)
+    print(f"\nPrevisões e métricas guardadas em: {out_dir}")
 
     y_true, y_pred = metrics["y_true"], metrics["y_pred"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
@@ -188,7 +227,7 @@ def main():
     fig.colorbar(im, ax=axes[1], fraction=0.046)
 
     plt.tight_layout()
-    fig_path = out_dir / f"eval_{tag}.png"
+    fig_path = out_dir / "age.png"
     plt.savefig(fig_path, dpi=200)
     plt.close(fig)
     print(f"Gráfico guardado em: {fig_path}")

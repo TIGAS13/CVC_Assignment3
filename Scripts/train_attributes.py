@@ -103,7 +103,7 @@ def evaluate(model, loader, criterion_age, criterion_gender, device, w_age, w_ge
     model.eval()
     total_loss = 0.0
     all_age_true, all_age_pred = [], []
-    all_gender_true, all_gender_pred = [], []
+    all_gender_true, all_gender_pred, all_gender_prob = [], [], []
 
     with torch.no_grad():
         for imgs, ages, genders in loader:
@@ -120,9 +120,10 @@ def evaluate(model, loader, criterion_age, criterion_gender, device, w_age, w_ge
             all_age_true.extend(ages.cpu().numpy().tolist())
             all_age_pred.extend(age_pred.cpu().numpy().tolist())
 
-            gender_preds = (torch.sigmoid(gender_logit) >= 0.5).long()
+            gender_prob = torch.sigmoid(gender_logit)  # P(feminino), convenção UTKFace 1 = feminino
             all_gender_true.extend(genders.long().cpu().numpy().tolist())
-            all_gender_pred.extend(gender_preds.cpu().numpy().tolist())
+            all_gender_pred.extend((gender_prob >= 0.5).long().cpu().numpy().tolist())
+            all_gender_prob.extend(gender_prob.cpu().numpy().tolist())
 
     n = len(all_age_true)
     y_true = np.array(all_age_true)
@@ -146,8 +147,12 @@ def evaluate(model, loader, criterion_age, criterion_gender, device, w_age, w_ge
         "rmse": rmse,
         "age_group_acc": age_group_acc,
         "gender_acc": gender_acc,
+        "within_5": float(np.mean(np.abs(y_true - y_pred) <= 5)),
         "y_true": y_true,
         "y_pred": y_pred,
+        "gender_true": np.array(all_gender_true),
+        "gender_pred": np.array(all_gender_pred),
+        "gender_prob": np.array(all_gender_prob),
     }
 
 
@@ -159,7 +164,7 @@ def evaluate_sentiment(model, loader, criterion_sentiment, device):
     """
     model.eval()
     total_loss = 0.0
-    y_true, y_pred = [], []
+    y_true, y_pred, probs = [], [], []
 
     with torch.no_grad():
         for imgs, labels in loader:
@@ -168,6 +173,7 @@ def evaluate_sentiment(model, loader, criterion_sentiment, device):
             total_loss += criterion_sentiment(sentiment_logit, labels).item() * imgs.size(0)
             y_true.extend(labels.cpu().numpy().tolist())
             y_pred.extend(sentiment_logit.argmax(dim=1).cpu().numpy().tolist())
+            probs.append(torch.softmax(sentiment_logit, dim=1).cpu().numpy())
 
     y_true, y_pred = np.array(y_true), np.array(y_pred)
     return {
@@ -176,6 +182,7 @@ def evaluate_sentiment(model, loader, criterion_sentiment, device):
         "sent_f1": float(f1_score(y_true, y_pred, average="macro", labels=list(range(len(EMOTIONS))), zero_division=0)),
         "sent_true": y_true,
         "sent_pred": y_pred,
+        "sent_prob": np.concatenate(probs),  # (N, n_emoções), para top-k / calibração
     }
 
 

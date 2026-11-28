@@ -4,8 +4,10 @@ from torchvision import models
 
 AGE_GROUPS = ["0-12", "13-19", "20-39", "40-59", "60+"]
 
-# Mesma ordem que labels_sentimento.txt (índice = nome da pasta no AffectNetCustom)
-EMOTIONS = ["Anger", "Contempt", "Disgust", "Fear", "Happy", "Neutral", "Sad", "Surprise"]
+# Índice = nome da pasta no AffectNetCustom. Ordem do FER2013 + Contempt, confirmada
+# visualmente (affectnet_data.py --grid) e pelas contagens (pasta 1 = 3801 ≈ Disgust,
+# pasta 7 = 3745 ≈ Contempt no AffectNet oficial). NÃO é a ordem alfabética.
+EMOTIONS = ["Anger", "Disgust", "Fear", "Happy", "Sad", "Surprise", "Neutral", "Contempt"]
 
 
 def age_to_group_idx(age_value: float) -> int:
