@@ -53,7 +53,7 @@ def load_samples(data_dir: str, csv_path: str = None):
     else:
         # Fallback: formato UTKFace (ex.: 25_0_1_20170116.jpg -> age=25, gender=0)
         for ext in ("*.jpg", "*.jpeg", "*.png"):
-            for p in data_dir.rglob(ext):
+            for p in sorted(data_dir.rglob(ext)):  # sorted: ordem igual em qualquer máquina
                 parts = p.stem.split("_")
                 if len(parts) >= 2 and parts[0].isdigit() and parts[1] in ("0", "1"):
                     samples.append((str(p), float(parts[0]), int(parts[1])))
@@ -110,6 +110,7 @@ def evaluate(model, loader, criterion_age, criterion_gender, device, w_age, w_ge
         "rmse": rmse,
         "age_group_acc": age_group_acc,
         "gender_acc": gender_acc,
+        "within_5": float(np.mean(np.abs(y_true - y_pred) <= 5)),
         "y_true": y_true,
         "y_pred": y_pred,
     }
@@ -222,6 +223,7 @@ def main():
             print(
                 f"Epoch {epoch:02d}/{args.epochs:02d} | "
                 f"Val MAE: {val_metrics['mae']:.2f} anos | "
+                f"Val <=5a: {val_metrics['within_5']:.3f} | "
                 f"Val Group Acc: {val_metrics['age_group_acc']:.3f} | "
                 f"Val Gender Acc: {val_metrics['gender_acc']:.3f}"
             )
@@ -231,6 +233,8 @@ def main():
                 torch.save({
                     "backbone": args.backbone,
                     "img_size": args.img_size,
+                    "crop_mode": "bbox" if "bbox" in Path(args.data_dir).name else "aligned",
+                    "crops_name": Path(args.data_dir).name,  # ex.: aligned_s128_z0.7
                     "age_groups": AGE_GROUPS,
                     "state_dict": model.state_dict(),
                     "val_mae": val_metrics["mae"],

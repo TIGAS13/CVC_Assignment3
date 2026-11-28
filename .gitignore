@@ -1,12 +1,24 @@
 ﻿.idea/
-__pycache__/
 Data/
 CVC_Lab3/
 Lab3_partes_4_1_4_2/
 Legacy/
 Nova pasta/
 retinaface-pytorch/
+Data/UTKFace/
+Data/UTKFace_crops/
 *.tar
 *.zip
 *.pdf
 *.ipynb
+*.jpg
+*.png
+!results/*.png
+checkpoints/*.pt
+weights/
+*.pth
+*.onnx
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
