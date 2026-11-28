@@ -10,7 +10,10 @@ matplotlib
 pillow
 tqdm
 insightface
-onnxruntime-gpu          # com GPU NVIDIA: onnxruntime-gpu (NUNCA os dois ao mesmo tempo)
+onnxruntime-gpu==1.22.0  # build CUDA 12 + cuDNN 9: usa as DLLs do PyTorch cu126
+                         # (versões mais recentes pedem CUDA 13 -> "cublasLt64_13.dll is missing")
+                         # Sem GPU NVIDIA: trocar por "onnxruntime".
+                         # NUNCA ter onnxruntime e onnxruntime-gpu instalados ao mesmo tempo.
 
 --extra-index-url https://download.pytorch.org/whl/cu126
 torch==2.14.0+cu126

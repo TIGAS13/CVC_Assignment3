@@ -81,6 +81,7 @@ def main():
 
     from pathlib import Path
     utk_dir = Path(args.utk_dir)
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)  # data/ pode ainda não existir
     df = pd.read_csv(MANIFEST) if MANIFEST.exists() else build_manifest(utk_dir, args.seed, args.val_frac, args.test_frac)
 
     todo = list(df.index[df.det_done == 0])

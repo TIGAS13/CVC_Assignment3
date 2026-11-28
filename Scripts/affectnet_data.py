@@ -26,9 +26,8 @@ from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from torchvision import transforms
 
 from lab_common import IMAGE_EXTENSIONS, RESULTS, ROOT
+from model import EMOTIONS
 
-# Mesma ordem que labels_sentimento.txt (índice = nome da pasta)
-EMOTIONS = ["Anger", "Contempt", "Disgust", "Fear", "Happy", "Neutral", "Sad", "Surprise"]
 SPLITS = ("train", "val", "test")
 DEFAULT_ROOT = ROOT / "AffectNetCustom"
 
@@ -63,12 +62,14 @@ def get_transforms(img_size=224, train=False):
     """Transformações compatíveis com as backbones pré-treinadas no ImageNet.
 
     Sem flip vertical nem rotações grandes: alterariam a expressão facial.
+    O RandomResizedCrop (zoom/deslocamento ligeiros) é a principal defesa contra
+    o overfitting da backbone ao AffectNet: a mesma imagem nunca aparece igual.
     """
     if train:
         return transforms.Compose([
-            transforms.Resize((img_size, img_size)),
+            transforms.RandomResizedCrop(img_size, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
             transforms.RandomHorizontalFlip(p=0.5),
-            transforms.RandomApply([transforms.RandomRotation(10)], p=0.3),
+            transforms.RandomApply([transforms.RandomRotation(15)], p=0.5),
             transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.1),
             transforms.ToTensor(),
             transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),

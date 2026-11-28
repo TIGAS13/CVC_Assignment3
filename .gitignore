@@ -3,6 +3,9 @@ UTKFace/
 WIDER_train/
 WIDER_val/
 AffectNetCustom/
+face-identification/
+gt_db/
+checkpoints/
 *.zip
 .idea/
 __pycache__/

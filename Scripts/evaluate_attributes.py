@@ -9,17 +9,53 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 import matplotlib.pyplot as plt
 
-from model import MultiTaskFaceAttributes, AGE_GROUPS, age_to_group_idx
-from train_attributes import FaceAttributesDataset, load_samples, evaluate
+from sklearn.metrics import classification_report, confusion_matrix
+
+from model import MultiTaskFaceAttributes, AGE_GROUPS, EMOTIONS, age_to_group_idx
+from train_attributes import FaceAttributesDataset, load_samples, load_manifest_samples, evaluate, evaluate_sentiment
+
+
+def save_emotion_figure(y_true, y_pred, metrics, tag, out_dir):
+    """Matriz de confusão das emoções: normalizada por linha (recall de cada
+    classe, legível apesar do desequilíbrio) e com as contagens em baixo."""
+    labels = list(range(len(EMOTIONS)))
+    cm = confusion_matrix(y_true, y_pred, labels=labels)
+    cm_norm = cm / np.maximum(cm.sum(axis=1, keepdims=True), 1)
+
+    fig, ax = plt.subplots(figsize=(8, 7))
+    im = ax.imshow(cm_norm, cmap="Blues", vmin=0, vmax=1)
+    ax.set_xticks(labels)
+    ax.set_yticks(labels)
+    ax.set_xticklabels(EMOTIONS, rotation=45, ha="right")
+    ax.set_yticklabels(EMOTIONS)
+    ax.set_xlabel("Emoção Prevista")
+    ax.set_ylabel("Emoção Real")
+    ax.set_title(f"Emoção - {tag}\nAcc={metrics['sent_acc']*100:.1f}% | F1-macro={metrics['sent_f1']:.3f}")
+    for i in labels:
+        for j in labels:
+            ax.text(j, i, f"{cm_norm[i, j]*100:.0f}%\n({cm[i, j]})", ha="center", va="center", fontsize=7,
+                    color="white" if cm_norm[i, j] > 0.5 else "black")
+    fig.colorbar(im, ax=ax, fraction=0.046, label="Recall por classe")
+    plt.tight_layout()
+    fig_path = out_dir / f"eval_{tag}_emotion.png"
+    plt.savefig(fig_path, dpi=200)
+    plt.close(fig)
+    return fig_path
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Avaliação dos modelos de Regressão de Idade + Género")
+    parser = argparse.ArgumentParser(description="Avaliação dos modelos de Idade + Género + Emoção")
     parser.add_argument("--checkpoint", type=str, required=True, help="Caminho para o .pt treinado")
     parser.add_argument("--data-dir", type=str, required=True, help="Pasta das imagens (aligned ou bbox)")
-    parser.add_argument("--val-csv", type=str, default=None, help="CSV de validação/teste (opcional)")
+    parser.add_argument("--split", type=str, default="test", choices=["train", "val", "test"],
+                        help="Split do manifesto do UTKFace a avaliar (o val foi usado para escolher o checkpoint)")
+    parser.add_argument("--val-csv", type=str, default=None, help="CSV de avaliação (substitui o --split)")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--out-dir", type=str, default="../results")
+    parser.add_argument("--affectnet-root", type=str, default=None, help="Pasta do AffectNetCustom")
+    parser.add_argument("--affectnet-split", type=str, default="test", choices=["val", "test"],
+                        help="Split do AffectNet a avaliar (o val foi usado para escolher o checkpoint)")
+    parser.add_argument("--no-sentiment", action="store_true", help="Não avaliar a emoção")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -29,7 +65,11 @@ def main():
     img_size = ckpt.get("img_size", 224)
 
     model = MultiTaskFaceAttributes(backbone_name=backbone_name, pretrained=False).to(device)
-    model.load_state_dict(ckpt["state_dict"])
+    # strict=False: checkpoints antigos (só idade + género) não têm a sentiment_head
+    missing, unexpected = model.load_state_dict(ckpt["state_dict"], strict=False)
+    missing = [k for k in missing if not k.startswith("sentiment_head.")]
+    if missing or unexpected:
+        raise RuntimeError(f"Checkpoint incompatível. Em falta: {missing} | a mais: {unexpected}")
     model.eval()
 
     val_tf = transforms.Compose([
@@ -38,17 +78,44 @@ def main():
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
 
+    split_source = ckpt.get("args", {}).get("split_source", "random")
     if args.val_csv:
         val_samples = load_samples(args.data_dir, args.val_csv)
+        utk_desc = f"CSV {args.val_csv}"
+    elif split_source == "manifest":
+        val_samples = load_manifest_samples(args.data_dir, args.split)
+        utk_desc = f"manifesto, split '{args.split}'"
     else:
+        # Checkpoints antigos: treinados com o 80/20 aleatório, que não é
+        # compatível com o manifesto (o 'test' do manifesto esteve no treino).
         all_samples = load_samples(args.data_dir)
         rng = np.random.default_rng(42)
         indices = rng.permutation(len(all_samples))
         split = int(0.8 * len(all_samples))
         val_samples = [all_samples[i] for i in indices[split:]]
+        utk_desc = "80/20 aleatório (checkpoint antigo; NÃO comparável com o baseline)"
+    print(f"UTKFace: {len(val_samples)} imagens ({utk_desc})")
 
     val_loader = DataLoader(FaceAttributesDataset(val_samples, val_tf), batch_size=args.batch_size, shuffle=False)
     metrics = evaluate(model, val_loader, nn.SmoothL1Loss(beta=2.0), nn.BCEWithLogitsLoss(), device, 0.1, 1.0)
+
+    # Emoção: só faz sentido se a sentiment_head foi treinada (checkpoints
+    # antigos têm-na com pesos aleatórios).
+    trained_sentiment = ckpt.get("trained_sentiment", False)
+    sent_metrics = None
+    if args.no_sentiment:
+        pass
+    elif not trained_sentiment:
+        print("Checkpoint sem a cabeça de emoção treinada: avaliação da emoção ignorada.")
+    else:
+        from affectnet_data import DEFAULT_ROOT, AffectNetDataset, get_transforms
+        from affectnet_data import load_samples as load_affectnet_samples
+
+        aff_root = args.affectnet_root or DEFAULT_ROOT
+        aff_ds = AffectNetDataset(load_affectnet_samples(aff_root, args.affectnet_split),
+                                  get_transforms(img_size, train=False))
+        aff_loader = DataLoader(aff_ds, batch_size=args.batch_size, shuffle=False)
+        sent_metrics = evaluate_sentiment(model, aff_loader, nn.CrossEntropyLoss(), device)
 
     # Medição de latência (ms/imagem) e número de parâmetros
     dummy = torch.randn(1, 3, img_size, img_size, device=device)
@@ -74,11 +141,18 @@ def main():
     print(f"Erro <= 5 anos:      {metrics['within_5']*100:.1f}%")
     print(f"Acc Faixa Etária:    {metrics['age_group_acc']*100:.2f}%")
     print(f"Acc Género:          {metrics['gender_acc']*100:.2f}%")
+    if sent_metrics is not None:
+        print(f"Acc Emoção:          {sent_metrics['sent_acc']*100:.2f}%  (AffectNet {args.affectnet_split})")
+        print(f"F1-macro Emoção:     {sent_metrics['sent_f1']:.3f}")
+        print("\nPor emoção:")
+        print(classification_report(sent_metrics["sent_true"], sent_metrics["sent_pred"],
+                                    labels=list(range(len(EMOTIONS))), target_names=EMOTIONS,
+                                    digits=3, zero_division=0))
 
     # Guardar gráficos
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"{backbone_name}_{crop_mode}"
+    tag = ckpt.get("tag") or (f"{backbone_name}_{crop_mode}" + ("_emo" if trained_sentiment else ""))
 
     y_true, y_pred = metrics["y_true"], metrics["y_pred"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
@@ -116,7 +190,12 @@ def main():
     plt.tight_layout()
     fig_path = out_dir / f"eval_{tag}.png"
     plt.savefig(fig_path, dpi=200)
+    plt.close(fig)
     print(f"Gráfico guardado em: {fig_path}")
+
+    if sent_metrics is not None:
+        emo_path = save_emotion_figure(sent_metrics["sent_true"], sent_metrics["sent_pred"], sent_metrics, tag, out_dir)
+        print(f"Gráfico da emoção guardado em: {emo_path}")
 
 
 if __name__ == "__main__":
