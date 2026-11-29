@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -51,6 +52,7 @@ def main():
     # checkpoints antigos não têm crop_mode: deduz-se pelo nome da pasta
     crop_mode = ckpt.get("crop_mode") or ("bbox" if "bbox" in Path(args.data_dir).name else "aligned")
     img_size = ckpt.get("img_size", 224)
+    print("evaluate_attributes (versão com género)")  # para saberes que é a versão nova
     print(f"Dispositivo: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
 
     # evita avaliar um modelo com recortes diferentes dos do treino (ex.: aligned com bbox)
@@ -85,6 +87,14 @@ def main():
 
     val_loader = DataLoader(FaceAttributesDataset(val_samples, val_tf), batch_size=args.batch_size, shuffle=False)
     metrics = evaluate(model, val_loader, nn.SmoothL1Loss(beta=2.0), nn.BCEWithLogitsLoss(), device, 0.1, 1.0)
+
+    # género: passagem própria pelo modelo (mesma ordem das imagens, porque o loader não baralha)
+    gender_true, gender_prob = [], []
+    with torch.no_grad():
+        for imgs, _, genders in val_loader:
+            _, logit = model(imgs.to(device))
+            gender_prob.extend(torch.sigmoid(logit).cpu().numpy().tolist())
+            gender_true.extend(genders.long().numpy().tolist())
 
     # Medição de latência (ms/imagem) e número de parâmetros
     dummy = torch.randn(1, 3, img_size, img_size, device=device)
@@ -124,8 +134,15 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = f"{backbone_name}_{crop_mode}"
 
-    np.savetxt(out_dir / f"predictions_{tag}.csv", np.c_[y_true, y_pred],
-               delimiter=",", header="age_true,age_pred", comments="", fmt="%.3f")
+    # uma linha por imagem (mesma ordem do CSV de teste): serve para o analyze_predictions.py
+    pd.DataFrame({
+        "name": [Path(s[0]).name for s in val_samples],
+        "age_true": y_true,
+        "age_pred": y_pred,
+        "gender_true": gender_true,
+        "gender_prob": gender_prob,
+    }).to_csv(out_dir / f"predictions_{tag}.csv", index=False, float_format="%.4f")
+    print(f"Previsões guardadas em: {out_dir / ('predictions_' + tag + '.csv')}")
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
     # 1. Dispersão Idade Real vs Prevista
