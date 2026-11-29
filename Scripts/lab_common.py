@@ -91,7 +91,16 @@ def parse_fgnet_name(path):
 
 
 def onnx_providers():
-    """Escolhe o CUDA se o onnxruntime o suportar, senão o CPU."""
+    """Escolhe o CUDA se o onnxruntime o suportar, senão o CPU.
+
+    O onnxruntime-gpu (build CUDA 12) usa as DLLs do CUDA/cuDNN que vêm com o
+    PyTorch (torch/lib). Importar o torch primeiro põe essa pasta no caminho de
+    procura de DLLs do Windows; sem isto o provider CUDA falha a carregar.
+    """
+    try:
+        import torch  # noqa: F401
+    except ImportError:
+        pass
     import onnxruntime as ort
 
     available = ort.get_available_providers()

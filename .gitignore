@@ -1,3 +1,15 @@
+retinaface-pytorch/
+UTKFace/
+WIDER_train/
+WIDER_val/
+AffectNetCustom/
+BTFER/
+face-identification/
+gt_db/
+checkpoints/
+*.zip
+.idea/
+__pycache__/
 ﻿.idea/
 Data/
 CVC_Lab3/

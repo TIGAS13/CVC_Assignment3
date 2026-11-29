@@ -1,0 +1,12 @@
+{
+  "tag": "insightface",
+  "backbone": "insightface_genderage",
+  "utk_eval": "manifesto, split 'test'",
+  "params_m": null,
+  "latency_ms": 1.6525552017479155,
+  "mae": 9.21509009009009,
+  "rmse": 12.423278063290615,
+  "within_5": 0.43496621621621623,
+  "age_group_acc": 0.6399211711711712,
+  "gender_acc": 0.8209459459459459
+}

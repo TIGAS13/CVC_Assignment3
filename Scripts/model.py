@@ -4,6 +4,11 @@ from torchvision import models
 
 AGE_GROUPS = ["0-12", "13-19", "20-39", "40-59", "60+"]
 
+# Índice = nome da pasta no AffectNetCustom. Ordem do FER2013 + Contempt, confirmada
+# visualmente (affectnet_data.py --grid) e pelas contagens (pasta 1 = 3801 ≈ Disgust,
+# pasta 7 = 3745 ≈ Contempt no AffectNet oficial). NÃO é a ordem alfabética.
+EMOTIONS = ["Anger", "Disgust", "Fear", "Happy", "Sad", "Surprise", "Neutral", "Contempt"]
+
 
 def age_to_group_idx(age_value: float) -> int:
     """Classifica o valor contínuo da regressão numa das 5 faixas etárias."""
@@ -29,6 +34,9 @@ class MultiTaskFaceAttributes(nn.Module):
     Mesma backbone para todas as tarefas:
       - Cabeça 1 (age_head): Regressão contínua da idade (saída escalar).
       - Cabeça 2 (gender_head): Classificação binária de género (1 logit).
+      - Cabeça 3 (sentiment_head): Classificação de emoção (len(EMOTIONS) logits).
+
+    Idade/género treinam-se com o UTKFace e a emoção com o AffectNet.
     """
 
     def __init__(self, backbone_name: str = "resnet18", pretrained: bool = True, dropout: float = 0.2):
@@ -68,8 +76,17 @@ class MultiTaskFaceAttributes(nn.Module):
             nn.Linear(128, 1),
         )
 
+        # Cabeça de Classificação de Emoção (um logit por classe)
+        self.sentiment_head = nn.Sequential(
+            nn.Dropout(dropout*2),
+            nn.Linear(in_features, 128),
+            nn.ReLU(inplace=True),
+            nn.Linear(128, len(EMOTIONS)),
+        )
+
     def forward(self, x: torch.Tensor):
         features = self.backbone(x)
         age_pred = self.age_head(features).squeeze(-1)        # (B,) contínuo
         gender_logit = self.gender_head(features).squeeze(-1) # (B,) logit
-        return age_pred, gender_logit
+        sentiment_logit = self.sentiment_head(features)       # (B, n_emoções)
+        return age_pred, gender_logit, sentiment_logit
