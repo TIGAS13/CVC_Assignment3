@@ -1,4 +1,7 @@
 import argparse
+import time
+import os
+import psutil
 from collections import deque
 from pathlib import Path
 
@@ -12,9 +15,10 @@ from alignment import make_crop
 from detectors import build_detector
 from evaluate_emotion7 import COMMON7, load_model as load_emotion_model, restrict7
 from face_id import FICHEIRO_GALERIA, carregar_galeria, embedding_com_landmarks, identificar
-from lab_common import ROOT, write_image
 from live_attributes import COLORS as EMO_COLORS  # as mesmas cores por emoção da outra aplicação
 from model import EMOTIONS, MultiTaskFaceAttributes, age_to_group_label
+from lab_common import ROOT, read_image, write_image
+
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
@@ -192,6 +196,18 @@ def parse_args():
         help="Nº de frames para a mediana da idade (0 = desligado; só funciona com 1 cara)",
     )
     parser.add_argument(
+        "--det-size",
+        type=int,
+        default=640,
+        help="Resolução de entrada do detetor (640 por defeito; 320 é ~4x mais rápido em CPU)",
+    )
+    parser.add_argument(
+        "--gender-thresh",
+        type=float,
+        default=0.0,
+        help="Confiança mínima do género; abaixo disto mostra '?' (0 = desligado). Escolher na validação.",
+    )
+    parser.add_argument(
         "--conf-thresh",
         type=float,
         default=0.6,
@@ -203,6 +219,15 @@ def parse_args():
         default=60,
         help="Tamanho mínimo (largura e altura em px) para ignorar falsos positivos no fundo",
     )
+    parser.add_argument(
+        "--source",
+        type=str,
+        default=None,
+        help="Imagem (.jpg/.png) ou vídeo em vez da webcam, para testes repetíveis",
+    )
+    parser.add_argument("--print-preds", action="store_true", help="Imprime a idade e a prob. de género de cada cara (linhas PRED)")
+    parser.add_argument("--max-frames", type=int, default=0, help="Termina depois de N frames (0 = sem limite)")
+    parser.add_argument("--no-display", action="store_true", help="Não abre a janela (útil com --source)")
     parser.add_argument(
         "--camera",
         type=int,
@@ -224,11 +249,13 @@ def main():
             weights=det_weights,
             network="mobilenetv2",
             conf_threshold=args.conf_thresh,
+            det_size=args.det_size,
         )
     else:
         detector = build_detector(
             name="scrfd",
             conf_threshold=args.conf_thresh,
+            det_size=args.det_size,
         )
 
     # 2. Carregar a backbone treinada pelo train_attributes.py
@@ -264,17 +291,41 @@ def main():
 
     history = deque(maxlen=max(args.smooth, 1))  # últimas idades previstas
     last_crop = None  # para guardar com a tecla 's'
+    loop_times, det_times, attr_times = [], [], []  # em segundos / ms, para o relatório
 
-    cap = cv2.VideoCapture(args.camera)
-    if not cap.isOpened():
-        raise RuntimeError(f"Não foi possível abrir a webcam {args.camera}")
-
+    source_image, cap, n_frames = None, None, 0
+    if args.source and args.source.lower().endswith((".jpg", ".jpeg", ".png", ".bmp")):
+        source_image = read_image(args.source)  # imagem fixa: a mesma frame em cada iteração
+        if source_image is None:
+            raise RuntimeError(f"Não consegui ler a imagem {args.source}")
+        if args.no_display and not args.max_frames:
+            args.max_frames = 1  # sem janela e sem limite ficaria num ciclo infinito
+    else:
+        cap = cv2.VideoCapture(args.source if args.source else args.camera)
+        if not cap.isOpened():
+            raise RuntimeError(f"Não foi possível abrir a fonte de vídeo: {args.source or args.camera}")
+    proc = psutil.Process(os.getpid())
+    n_cpus = psutil.cpu_count() or 1
+    proc.cpu_percent()
+    cpu_samples, ram_samples = [], []
+    last_sys_t = time.perf_counter()
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
     while True:
-        ret, frame = cap.read()
+        t_loop = time.perf_counter()
+        attr_ms = 0.0
+        if source_image is not None:
+            ret, frame = True, source_image.copy()
+        else:
+            ret, frame = cap.read()
         if not ret:
             break
+        n_frames += 1
 
+        t_det = time.perf_counter()
         boxes, scores, landmarks = detector.detect(frame)
+        det_ms = (time.perf_counter() - t_det) * 1000
+        det_times.append(det_ms)
 
         if len(boxes) > 0:
             widths = boxes[:, 2] - boxes[:, 0]
@@ -283,6 +334,7 @@ def main():
             boxes, scores, landmarks = boxes[keep], scores[keep], landmarks[keep]
 
         if len(boxes) > 0:
+            t_attr = time.perf_counter()
             crops_tensors = []
             emo_tensors = []
             valid_indices = []
@@ -315,6 +367,8 @@ def main():
                     age_preds, gender_logits = attr_model(batch)[:2]
                     gender_probs = torch.sigmoid(gender_logits).cpu().numpy()
                     ages = age_preds.cpu().numpy()
+                attr_ms = (time.perf_counter() - t_attr) * 1000
+                attr_times.append(attr_ms)
 
                     # Expressão com o outro modelo (só a 3.ª saída interessa)
                     emo_logits = emo_model(torch.stack(emo_tensors).to(device))[2]
@@ -347,9 +401,13 @@ def main():
                                     (255, 255, 255), 2, cv2.LINE_AA)
                     age_years = max(0, int(round(float(age_val))))
                     age_group = age_to_group_label(age_val)
+                    if args.print_preds:
+                        print(f"PRED area={(x2 - x1) * (y2 - y1)} age={float(age_val):.4f} gender_prob={float(g_prob):.4f}")
 
                     gender_str = "F" if g_prob >= 0.5 else "M"
                     conf_g = g_prob if g_prob >= 0.5 else (1.0 - g_prob)
+                    if conf_g < args.gender_thresh:
+                        gender_str = "?"  # confiança baixa: não afirmar o género
 
                     order = np.argsort(-e_prob)
                     top, conf_e = emo_names[order[0]], float(e_prob[order[0]])
@@ -381,9 +439,26 @@ def main():
 
         else:
             history.clear()  # sem cara: recomeça a mediana
+            if args.print_preds:
+                print("PRED none")
 
-        cv2.imshow(f"Webcam - {args.detector} + {backbone_name}", frame)
-        key = cv2.waitKey(1) & 0xFF
+        if loop_times:
+            fps = 1.0 / np.mean(loop_times[-30:])
+            cv2.putText(frame, f"FPS {fps:.1f} | det {det_ms:.1f} ms | attr {attr_ms:.1f} ms", (10, 25),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+
+        if args.no_display:
+            key = 255  # sem janela
+        else:
+            cv2.imshow(f"Webcam - {args.detector} + {backbone_name}", frame)
+            key = cv2.waitKey(1) & 0xFF
+        loop_times.append(time.perf_counter() - t_loop)
+        if n_frames > 10 and (time.perf_counter() - last_sys_t) >= 1.0:
+            cpu_samples.append(proc.cpu_percent() / n_cpus)
+            ram_samples.append(proc.memory_info().rss / (1024 ** 2))
+            last_sys_t = time.perf_counter()
+        if args.max_frames and n_frames >= args.max_frames:
+            break
         if key == ord("q"):
             break
         if key == ord("i") and gallery is not None:
@@ -396,8 +471,25 @@ def main():
             write_image("debug_crop.jpg", last_crop)  # compara com uma imagem de UTKFace_crops
             print("Recorte guardado em debug_crop.jpg")
 
-    cap.release()
+    if cap is not None:
+        cap.release()
     cv2.destroyAllWindows()
+
+    # resumo (ignora as 10 primeiras frames, que incluem o arranque dos modelos)
+    if len(loop_times) > 20:
+        lt = np.array(loop_times[10:])
+        print(f"\nFrames: {len(lt)} | FPS médio: {1.0 / lt.mean():.1f} | latência do ciclo: "
+              f"média {lt.mean() * 1000:.1f} ms, p95 {np.percentile(lt, 95) * 1000:.1f} ms")
+        print(f"Deteção: {np.mean(det_times[10:]):.1f} ms | Atributos: "
+              f"{np.mean(attr_times[10:]) if len(attr_times) > 10 else float('nan'):.1f} ms (por frame com caras)")
+        if ram_samples:
+            print(f"RAM processo: média {np.mean(ram_samples):.0f} MB | pico {np.max(ram_samples):.0f} MB")
+        if cpu_samples:
+            print(f"CPU processo: média {np.mean(cpu_samples):.1f}%")
+        if torch.cuda.is_available():
+            print(f"VRAM PyTorch (pico): {torch.cuda.max_memory_allocated() / (1024 ** 2):.0f} MB")
+
+
 
 
 if __name__ == "__main__":
