@@ -138,3 +138,44 @@ Depois de correr `avaliar_face_id.py`, carrega `r` na aplicação para recarrega
 | `AVISO: galeria não encontrada` | corre `python avaliar_face_id.py` (secção 3.3) |
 | A webcam não abre | experimenta `--camera 1`, ou fecha outras aplicações que a estejam a usar |
 | Muito lento | confirma que `torch.cuda.is_available()` dá `True`; usa `--det-size 320` |
+
+---
+
+## 5. Modelos pré-treinados, datasets e licenças
+
+Trabalho académico, sem fins comerciais. Todos os pesos de terceiros são descarregados das fontes originais. **Não são redistribuídos neste repositório**: os `*.pt`, `*.pth` e `*.onnx` estão no `.gitignore`.
+
+### 5.1 Modelos pré-treinados de terceiros
+
+| Modelo | Uso no projeto | Fonte / referência | Licença |
+|---|---|---|---|
+| **SCRFD 10G** (`det_10g.onnx`, pack `buffalo_l`) | detetor por omissão (caixas + 5 landmarks) | [InsightFace](https://github.com/deepinsight/insightface); J. Guo et al., *Sample and Computation Redistribution for Efficient Face Detection*, ICLR 2022 ([arXiv:2105.04714](https://arxiv.org/abs/2105.04714)) | código MIT; **modelos só para investigação não comercial** ([model zoo](https://github.com/deepinsight/insightface/tree/master/model_zoo)) |
+| **ArcFace ResNet-50** (`w600k_r50.onnx`, WebFace600K, pack `buffalo_l`) | embeddings para a identificação facial | [InsightFace](https://github.com/deepinsight/insightface); J. Deng et al., *ArcFace: Additive Angular Margin Loss for Deep Face Recognition*, CVPR 2019 ([arXiv:1801.07698](https://arxiv.org/abs/1801.07698)) | **só investigação não comercial**, como o SCRFD |
+| **RetinaFace MobileNetV2** (`retinaface_mv2.pth`) | detetor alternativo (`--detector retinaface`) e comparação no WIDER Face | [yakhyo/retinaface-pytorch](https://github.com/yakhyo/retinaface-pytorch) ([pesos](https://github.com/yakhyo/retinaface-pytorch/releases/download/v0.0.1/retinaface_mv2.pth)); J. Deng et al., *RetinaFace: Single-stage Dense Face Localisation in the Wild*, CVPR 2020 ([arXiv:1905.00641](https://arxiv.org/abs/1905.00641)) | código e pesos MIT (treinados no WIDER Face, ver 5.3) |
+| **ResNet18** e **MobileNetV3-Small** (ImageNet, `*_Weights.DEFAULT`) | backbones dos modelos multi-tarefa, afinados por nós | [torchvision](https://docs.pytorch.org/vision/stable/models.html); K. He et al., CVPR 2016; A. Howard et al., ICCV 2019 | código BSD-3-Clause; os pesos derivam do ImageNet, cujos termos são de uso não comercial |
+
+Como obter: os modelos do `buffalo_l` são descarregados automaticamente pelo `insightface` para `~/.insightface/models/buffalo_l/`. Os do torchvision são descarregados ao treinar. Para o RetinaFace, é preciso clonar o repositório para `retinaface-pytorch/`, na pasta acima do repositório ou na raiz, e pôr o `retinaface_mv2.pth` em `retinaface-pytorch/weights/`.
+
+### 5.2 Modelos treinados pelo grupo
+
+| Checkpoint | Base | Treino | Uso |
+|---|---|---|---|
+| `checkpoints/resnet18_aligned.pt` | ResNet18 (ImageNet) | UTKFace, recortes alinhados 128 px / zoom 0.7 | idade e género na webcam |
+| `checkpoints/r18_ls01.pt` | ResNet18 (ImageNet) | UTKFace + AffectNet (8 classes), *label smoothing* 0.1 | expressão facial na webcam (7 classes, sem Contempt) |
+
+Estes pesos derivam de dados com licença não comercial (UTKFace, AffectNet, ImageNet). Só podem ser usados para investigação e ensino e não devem ser publicados para outros fins.
+
+### 5.3 Datasets
+
+| Dataset | Uso no projeto | Fonte | Licença / termos |
+|---|---|---|---|
+| **WIDER FACE** | avaliação dos detetores (AP, val) | [shuoyang1213.me/WIDERFACE](http://shuoyang1213.me/WIDERFACE/) | investigação não comercial (CC BY-NC-ND 4.0, segundo o [cartão no Hugging Face](https://huggingface.co/datasets/CUHK-CSE/wider_face)) |
+| **UTKFace** | treino e avaliação de idade e género | [susanqq.github.io/UTKFace](https://susanqq.github.io/UTKFace/) | "available for non-commercial research purposes only" |
+| **AffectNet** (versão alinhada) | treino e avaliação intra-dataset da expressão | [Kaggle: yakhyokhuja/affectnetaligned](https://www.kaggle.com/datasets/yakhyokhuja/affectnetaligned); A. Mollahosseini et al., *AffectNet*, IEEE TAC 2017 ([arXiv:1708.03985](https://arxiv.org/abs/1708.03985)) | AffectNet Academic Use License (Univ. of Denver): investigação e ensino não comerciais, com citação obrigatória |
+| **BTFER** | avaliação cross-dataset da expressão (sem treino) | [Kaggle: gipinze/btfer7](https://www.kaggle.com/datasets/gipinze/btfer7) | ver a licença indicada na página do Kaggle (não confirmada) |
+| **Georgia Tech Face Database** (`gt_db`) | impostores (pessoas não inscritas) no protocolo B da identificação | [anefian.com/research/face_reco.htm](http://www.anefian.com/research/face_reco.htm) | distribuído livremente para investigação; sem texto de licença formal |
+| **`face-identification/`** (voluntários) | galeria e avaliação da identificação | recolhido pelo grupo, com consentimento (`enrolment.py`) | **dados pessoais, não incluídos na entrega**; eliminação com `enrolment.py apagar <nome>` |
+
+### 5.4 Bibliotecas principais
+
+PyTorch e torchvision (BSD-3-Clause), OpenCV (Apache 2.0), ONNX Runtime (MIT), InsightFace (código MIT), NumPy, pandas, scikit-learn e matplotlib (licenças BSD / compatíveis).
