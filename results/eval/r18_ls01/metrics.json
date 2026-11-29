@@ -1,0 +1,19 @@
+{
+  "tag": "r18_ls01",
+  "backbone": "resnet18",
+  "crop_mode": "aligned",
+  "checkpoint": "../checkpoints/r18_ls01.pt",
+  "epoch": 10,
+  "utk_eval": "manifesto, split 'test'",
+  "params_m": 11.374794,
+  "latency_ms": 4.562934000277892,
+  "device": "cuda",
+  "mae": 4.955801698471512,
+  "rmse": 7.024434114741552,
+  "within_5": 0.6345720720720721,
+  "age_group_acc": 0.8096846846846847,
+  "gender_acc": 0.9321509009009009,
+  "affectnet_split": "test",
+  "sent_acc": 0.5786183182244451,
+  "sent_f1": 0.5789525224384149
+}

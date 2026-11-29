@@ -1,0 +1,19 @@
+{
+  "tag": "mnv3_emo",
+  "backbone": "mobilenet_v3_small",
+  "crop_mode": "aligned",
+  "checkpoint": "..\\checkpoints\\mnv3_emo.pt",
+  "epoch": 14,
+  "utk_eval": "manifesto, split 'test'",
+  "params_m": 1.912746,
+  "latency_ms": 4.056000999989919,
+  "device": "cuda",
+  "mae": 5.411498713164447,
+  "rmse": 7.75534189811212,
+  "within_5": 0.598536036036036,
+  "age_group_acc": 0.7874436936936937,
+  "gender_acc": 0.9180743243243243,
+  "affectnet_split": "test",
+  "sent_acc": 0.5695529853079088,
+  "sent_f1": 0.5717070253032512
+}

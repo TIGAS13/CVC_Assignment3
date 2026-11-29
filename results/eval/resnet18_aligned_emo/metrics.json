@@ -1,0 +1,19 @@
+{
+  "tag": "resnet18_aligned_emo",
+  "backbone": "resnet18",
+  "crop_mode": "aligned",
+  "checkpoint": "../checkpoints/resnet18_aligned_emo.pt",
+  "epoch": 5,
+  "utk_eval": "80/20 aleatório (checkpoint antigo; NÃO comparável com o baseline)",
+  "params_m": 11.374794,
+  "latency_ms": 4.337807999982033,
+  "device": "cuda",
+  "mae": 5.054009715334527,
+  "rmse": 7.383534023517426,
+  "within_5": 0.6351550960118169,
+  "age_group_acc": 0.7982696771470774,
+  "gender_acc": 0.9316311458113526,
+  "affectnet_split": "test",
+  "sent_acc": 0.5614254454517037,
+  "sent_f1": 0.5610431242286376
+}
