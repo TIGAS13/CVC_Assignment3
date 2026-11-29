@@ -370,7 +370,8 @@ def main():
                 attr_ms = (time.perf_counter() - t_attr) * 1000
                 attr_times.append(attr_ms)
 
-                    # Expressão com o outro modelo (só a 3.ª saída interessa)
+                # Expressão com o outro modelo (só a 3.ª saída interessa)
+                with torch.no_grad():
                     emo_logits = emo_model(torch.stack(emo_tensors).to(device))[2]
                     if args.emo_classes == 7:
                         emo_logits = restrict7(emo_logits)  # retira o logit de Contempt antes do softmax

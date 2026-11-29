@@ -1,0 +1,57 @@
+{
+  "detector": "retinaface",
+  "det_size": 640,
+  "n_images": 3226,
+  "iou_threshold": 0.5,
+  "min_height": 10,
+  "ap": {
+    "all": 0.6370666667716858,
+    "size_tiny(<20px)": 0.16820845712019894,
+    "size_small(20-50)": 0.7376434887341345,
+    "size_medium(50-100)": 0.8980535528804778,
+    "size_large(>=100)": 0.955044906018183,
+    "occlusion_none": 0.736377321532584,
+    "occlusion_partial": 0.3146618346810488,
+    "occlusion_heavy": 0.20982403272163547,
+    "pose_typical": 0.6368631730270582,
+    "pose_atypical": 0.36713439626489097,
+    "blur_clear": 0.8919557929188279,
+    "blur_normal": 0.7859758207152979,
+    "blur_heavy": 0.3595315057527654,
+    "illumination_normal": 0.6297742363796517,
+    "illumination_extreme": 0.5090448619240986,
+    "expression_typical": 0.6333079872188259,
+    "expression_exaggerated": 0.7215717331759979
+  },
+  "n_faces": {
+    "all": 32764,
+    "size_tiny(<20px)": 12838,
+    "size_small(20-50)": 12597,
+    "size_medium(50-100)": 4595,
+    "size_large(>=100)": 2734,
+    "occlusion_none": 21741,
+    "occlusion_partial": 5123,
+    "occlusion_heavy": 5900,
+    "pose_typical": 31263,
+    "pose_atypical": 1501,
+    "blur_clear": 5313,
+    "blur_normal": 10203,
+    "blur_heavy": 17248,
+    "illumination_normal": 30613,
+    "illumination_extreme": 2151,
+    "expression_typical": 32373,
+    "expression_exaggerated": 391
+  },
+  "operating_point": {
+    "threshold": 0.6,
+    "precision": 0.9094093554645398,
+    "recall": 0.51504700280796
+  },
+  "timing": {
+    "mean_ms": 128.03526224772406,
+    "median_ms": 122.4982000021555,
+    "p95_ms": 168.416000000434,
+    "fps_mean": 7.810348355948917,
+    "n": 3221
+  }
+}
