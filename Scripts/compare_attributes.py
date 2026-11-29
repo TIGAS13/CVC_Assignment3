@@ -15,6 +15,9 @@ Gera em results/comparison/ (ou --out-dir):
     curves_emotion.png               F1 de validação por época | accuracy treino vs validação
     emotion_f1_by_class.png          F1 por emoção
     emotion_confusion_comparison.png matrizes de confusão lado a lado
+    emotion7_tables.md / .tex        7 classes (sem Contempt): AffectNet teste vs. BTFER, com acc,
+                                     balanced acc, P/R/F1 macro e F1 por emoção (evaluate_emotion7.py)
+    emotion7_comparison.png          balanced acc intra vs. cross e F1 por emoção no BTFER
 
 Com --tasks all junta também idade e género (tables.md/.tex, curves_age.png, age_by_group.png).
 """
@@ -121,6 +124,9 @@ def load_run(tag):
     run["emo"] = pd.read_csv(emo) if emo.exists() else None
     log = RESULTS / f"{tag}_log.csv"
     run["log"] = pd.read_csv(log) if log.exists() else None
+    # Avaliação a 7 classes (evaluate_emotion7.py): {"affectnet_test": {...}, "btfer_all_bbox_m0.0": {...}, ...}
+    run["emo7"] = {m.parent.name: json.load(open(m, encoding="utf-8"))
+                   for m in sorted((d / "emotion7").glob("*/metrics.json"))}
     return run
 
 
@@ -281,6 +287,77 @@ def plot_emotion(runs, labels, out_dir):
     plt.close(fig)
 
 
+# --------------------------------------------------------------------------- emoção, 7 classes
+EMO7_SETS = [("affectnet_test", "AffectNet teste"), ("btfer_all", "BTFER")]
+
+
+def emo7_metrics(run, key, variant):
+    return run["emo7"].get(key + variant)
+
+
+def build_emotion7_tables(runs, labels, variant=""):
+    """Intra (AffectNet teste) vs. cross-dataset (BTFER), 7 classes, logit de Contempt retirado."""
+    tables = []
+    crop = f", recorte {variant.strip('_')}" if variant else ""
+    metric_cols = ["Acc", "Bal. acc", "P macro", "R macro", "F1 macro"]
+    keys = ["accuracy", "balanced_accuracy", "precision_macro", "recall_macro", "f1_macro"]
+
+    t = Table(f"Expressão facial, 7 classes comuns (%{crop}): intra vs. cross-dataset", ["Modelo"],
+              [(name, metric_cols) for _, name in EMO7_SETS] + [("", ["Δ Bal. acc (pp)", "ECE BTFER"])])
+    for _, name in EMO7_SETS:
+        t.fmt[name] = pct
+    t.fmt[""] = lambda v: v if isinstance(v, str) else pct(v)
+    for r, lab in zip(runs, labels):
+        row = [lab]
+        ms = [emo7_metrics(r, k, variant) for k, _ in EMO7_SETS]
+        for m in ms:
+            row += [m[k] if m else None for k in keys]
+        a, b = ms
+        row += [f"{(b['balanced_accuracy'] - a['balanced_accuracy']) * 100:+.1f}" if a and b else None,
+                b["ece"] if b else None]
+        t.add(row)
+    tables.append(t)
+
+    emotions = next(m["classes"] for r in runs for m in r["emo7"].values())
+    for key, name in EMO7_SETS:
+        t = Table(f"F1 por emoção (%), {name}, 7 classes{crop}", ["Emoção"], [("", labels)])
+        t.fmt[""] = pct
+        for e in emotions:
+            t.add([e] + [(emo7_metrics(r, key, variant) or {}).get("per_class", {}).get(e, {}).get("f1")
+                         for r in runs])
+        tables.append(t)
+    return tables
+
+
+def plot_emotion7(runs, labels, out_dir, variant=""):
+    fig, axes = plt.subplots(1, 2, figsize=(14, 4.8), gridspec_kw={"width_ratios": [1, 1.6]})
+
+    # Balanced accuracy intra vs. cross, por modelo
+    x = np.arange(len(runs))
+    width = 0.38
+    for i, (key, name) in enumerate(EMO7_SETS):
+        vals = [(emo7_metrics(r, key, variant) or {}).get("balanced_accuracy", np.nan) * 100 for r in runs]
+        bars = axes[0].bar(x + (i - 0.5) * width, vals, width, label=name, color=f"C{i}")
+        axes[0].bar_label(bars, fmt="%.1f", fontsize=7, padding=2)
+    axes[0].set_xticks(x)
+    axes[0].set_xticklabels(labels, rotation=20, ha="right")
+    axes[0].set_ylabel("Balanced accuracy (%)")
+    axes[0].set_ylim(0, 100)
+    axes[0].set_title("Intra (AffectNet) vs. cross-dataset (BTFER)")
+    axes[0].grid(True, axis="y", alpha=0.3)
+    axes[0].legend(fontsize=8)
+
+    # F1 por emoção no BTFER
+    emotions = next(m["classes"] for r in runs for m in r["emo7"].values())
+    series = [[(emo7_metrics(r, "btfer_all", variant) or {}).get("per_class", {}).get(e, {}).get("f1", np.nan)
+               for e in emotions] for r in runs]
+    grouped_bars(axes[1], emotions, series, labels, "F1", "F1 por emoção no BTFER")
+    axes[1].set_ylim(0, 1)
+    plt.tight_layout()
+    plt.savefig(out_dir / f"emotion7_comparison{variant}.png", dpi=200)
+    plt.close(fig)
+
+
 # --------------------------------------------------------------------------- tabelas
 def build_tables(runs, labels):
     """Tabelas de idade e género (só com --tasks all)."""
@@ -400,6 +477,8 @@ def main():
     p.add_argument("--labels", nargs="+", default=None, help="Nomes curtos para as tabelas (mesma ordem)")
     p.add_argument("--tasks", choices=["emotion", "all"], default="emotion",
                    help="emotion = só emoção (por omissão); all = também idade e género")
+    p.add_argument("--emo7-crop", default="",
+                   help="variante da avaliação a 7 classes (ex.: bbox_m0.0); vazio = imagem original")
     p.add_argument("--out-dir", default=str(RESULTS / "comparison"))
     args = p.parse_args()
 
@@ -428,6 +507,18 @@ def main():
         plot_emotion(emo_runs, emo_labels, out_dir)
     elif args.tasks == "emotion":
         raise SystemExit("Nenhum dos modelos tem emotion_predictions.csv (corre o evaluate_attributes.py).")
+
+    # ---- Emoção a 7 classes: AffectNet teste vs. BTFER (evaluate_emotion7.py)
+    variant = f"_{args.emo7_crop}" if args.emo7_crop else ""
+    has7 = [any(emo7_metrics(r, k, variant) for k, _ in EMO7_SETS) for r in runs]
+    e7 = [(r, lab) for r, lab, ok in zip(runs, labels, has7) if ok]
+    missing = [lab for lab, ok in zip(labels, has7) if not ok]
+    if missing:
+        print(f"Sem avaliação a 7 classes{variant} (corre o evaluate_emotion7.py): {', '.join(missing)}")
+    if e7:
+        e7_runs, e7_labels = [r for r, _ in e7], [lab for _, lab in e7]
+        write_tables(build_emotion7_tables(e7_runs, e7_labels, variant), out_dir, f"emotion7_tables{variant}")
+        plot_emotion7(e7_runs, e7_labels, out_dir, variant)
 
     # ---- Idade e género
     if args.tasks == "all":

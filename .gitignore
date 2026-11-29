@@ -3,6 +3,7 @@ UTKFace/
 WIDER_train/
 WIDER_val/
 AffectNetCustom/
+BTFER/
 face-identification/
 gt_db/
 checkpoints/

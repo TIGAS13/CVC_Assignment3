@@ -1,0 +1,50 @@
+% Requer \usepackage{booktabs}
+\begin{table}[ht]
+\centering
+\caption{Expressão facial, 7 classes comuns (\%, recorte bbox\_m0.0): intra vs. cross-dataset}
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+ & \multicolumn{5}{c}{AffectNet teste} & \multicolumn{5}{c}{BTFER} &  &  \\
+\cmidrule(lr){2-6} \cmidrule(lr){7-11}
+Modelo & Acc & Bal. acc & P macro & R macro & F1 macro & Acc & Bal. acc & P macro & R macro & F1 macro & Δ Bal. acc (pp) & ECE BTFER \\
+\midrule
++Aug+LS & 62,1 & 62,1 & 62,4 & 62,1 & 62,0 & 72,0 & 72,0 & 72,3 & 72,0 & 71,8 & +9,9 & 4,0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{F1 por emoção (\%), AffectNet teste, 7 classes, recorte bbox\_m0.0}
+\begin{tabular}{lr}
+\toprule
+Emoção & +Aug+LS \\
+\midrule
+Anger & 56,4 \\
+Disgust & 58,7 \\
+Fear & 62,6 \\
+Happy & 83,6 \\
+Sad & 61,3 \\
+Surprise & 56,7 \\
+Neutral & 54,6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{F1 por emoção (\%), BTFER, 7 classes, recorte bbox\_m0.0}
+\begin{tabular}{lr}
+\toprule
+Emoção & +Aug+LS \\
+\midrule
+Anger & 74,8 \\
+Disgust & 74,1 \\
+Fear & 67,2 \\
+Happy & 85,1 \\
+Sad & 67,4 \\
+Surprise & 67,8 \\
+Neutral & 66,3 \\
+\bottomrule
+\end{tabular}
+\end{table}
