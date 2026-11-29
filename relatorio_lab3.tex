@@ -1,0 +1,357 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{url}
+
+% ---------------------------------------------------------------------------
+% Marcador vermelho para o que ainda falta preencher (procurar por "[" no PDF)
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
+% Inclui a figura se o ficheiro existir; caso contrário mostra uma caixa a avisar
+\newcommand{\safeinclude}[2]{\IfFileExists{#2}{\includegraphics[#1]{#2}}{\fbox{\parbox{0.9\linewidth}{\centering\todo{falta a figura \detokenize{#2}}}}}}
+% ---------------------------------------------------------------------------
+
+\begin{document}
+
+\title{CVC -- Laboratorial N.º 3:\\ Deteção e Alinhamento Facial, e Estimação de Idade e Género}
+
+\author{\IEEEauthorblockN{Tiago Pereira (2022218777) \quad Henrique Cura (2022218568)}}
+
+\maketitle
+
+\section{Introdução}
+
+Este trabalho faz parte de uma aplicação de análise facial em tempo real (Assignment \#3). Este relatório cobre dois módulos da aplicação: a \textbf{deteção e o alinhamento facial} (secção 4.1 do enunciado) e a \textbf{estimação de idade e de género} (secção 4.2). A cadeia de processamento é: \emph{frame} $\rightarrow$ deteção (caixa, confiança e 5 \emph{landmarks}) $\rightarrow$ alinhamento geométrico $\rightarrow$ rede multi-tarefa $\rightarrow$ idade e género.
+
+Dois pontos de linguagem são mantidos ao longo do texto, porque o enunciado os exige. A idade estimada é uma \emph{idade aparente}, e não a idade cronológica. O género é um \emph{rótulo binário definido pelo dataset} (UTKFace), e não uma determinação da identidade de género de uma pessoa. As limitações destas escolhas são discutidas na secção~\ref{sec:etica}.
+
+\section{Deteção e Alinhamento Facial}
+
+\subsection{Detetores avaliados}
+
+Comparámos dois detetores pré-treinados, sem treino adicional.
+
+\textbf{RetinaFace} \cite{retinaface} é um detetor de estágio único que prevê, para cada âncora, a confiança, a caixa e 5 \emph{landmarks}. Usámos a implementação PyTorch \texttt{retinaface-pytorch} \cite{retinarepo} com \emph{backbone} MobileNetV2 \cite{mobilenetv2} e os pesos \texttt{retinaface\_mv2.pth}. A imagem é redimensionada para $640\times640$ mantendo a proporção (\emph{letterbox}, com preenchimento a zeros) e subtraída da média por canal. Mantemos as caixas com confiança acima de $0{,}02$, as 5000 melhores antes da \emph{non-maximum suppression} (NMS), uma NMS com limiar $0{,}4$ e as 750 melhores depois.
+
+\textbf{SCRFD} \cite{scrfd} é uma família de detetores concebida para equilibrar precisão e custo computacional. Usámos o modelo \texttt{det\_10g} do pacote \texttt{buffalo\_l} do InsightFace \cite{insightface}, executado em \emph{onnxruntime}, com o mesmo limiar de confiança de $0{,}02$ para a avaliação. As configurações de resolução de entrada avaliadas foram \todo{listar, por exemplo 640 e 320}.
+
+\subsection{Protocolo de avaliação}
+
+Avaliámos os detetores na partição de validação do WIDER FACE \cite{widerface}. Reportamos a \emph{Average Precision} (AP) com $\mathrm{IoU}\geq0{,}5$ por subconjunto de dificuldade \todo{confirmar os subconjuntos usados no \texttt{wider\_eval.py}, por exemplo Easy, Medium e Hard}, que variam sobretudo com a escala das caras, e também com a oclusão e a pose. Reportamos ainda a precisão e o \emph{recall} num ponto de operação fixo (limiar de confiança \todo{valor}) e o tempo de inferência. O tempo é medido apenas na chamada \texttt{detect()}, sem a leitura da imagem, descartando as 5 primeiras chamadas, em \todo{hardware: GPU/CPU}.
+
+\subsection{Alinhamento facial}
+
+Com os 5 \emph{landmarks} (olhos, nariz e cantos da boca) estimamos uma \emph{transformação de similaridade}, com 4 graus de liberdade (rotação, escala uniforme e translação):
+\begin{equation}
+\mathbf{x}' = s\begin{bmatrix}\cos\theta & -\sin\theta\\ \sin\theta & \cos\theta\end{bmatrix}\mathbf{x} + \mathbf{t}.
+\end{equation}
+A transformação é estimada com \texttt{cv2.estimateAffinePartial2D} (método LMEDS, robusto a \emph{landmarks} errados) e leva os pontos detetados para o \emph{template} de 5 pontos do ArcFace \cite{arcface}, definido a $112\times112$ e escalado para $128\times128$. Uma transformação de similaridade preserva a forma da cara (não introduz perspetiva nem deformação), ao contrário de uma transformação afim completa. Aplicamos ainda um fator de \emph{zoom} de $0{,}7$ em torno do centro do recorte, que encolhe a cara e deixa mais contexto (testa e cabelo), útil para a idade.
+
+Como \emph{baseline} sem alinhamento, usamos um recorte quadrado centrado na caixa, de lado $\max(w,h)\,(1+0{,}25)$, ou seja, com 25\% de margem. O modo, o tamanho e o \emph{zoom} têm de ser iguais no treino e na aplicação: a função \texttt{make\_crop} é o ponto único usado nos dois sítios.
+
+Para construir o conjunto de treino com UTKFace, as caras foram detetadas com o SCRFD (resolução $320$, limiar $0{,}3$), ficando com a maior cara de cada imagem. A deteção teve sucesso em \todo{X\%} das imagens; as restantes foram excluídas.
+
+\subsection{Resultados}
+
+\begin{table*}[t]
+\centering
+\caption{Comparação dos detetores no WIDER FACE (validação, $\mathrm{IoU}\geq0{,}5$). Valores a preencher com a saída do \texttt{compare\_detectors.py}.}
+\label{tab:detect}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lccc}
+\toprule
+Métrica & RetinaFace-MNv2 @640 & SCRFD-10G @640 & SCRFD-10G @\todo{ } \\
+\midrule
+AP Easy ($n=$\todo{ })     & \todo{ } & \todo{ } & \todo{ } \\
+AP Medium ($n=$\todo{ })   & \todo{ } & \todo{ } & \todo{ } \\
+AP Hard ($n=$\todo{ })     & \todo{ } & \todo{ } & \todo{ } \\
+Precisão (limiar \todo{ }) & \todo{ } & \todo{ } & \todo{ } \\
+Recall (limiar \todo{ })   & \todo{ } & \todo{ } & \todo{ } \\
+Latência média (ms)        & \todo{ } & \todo{ } & \todo{ } \\
+Latência p95 (ms)          & \todo{ } & \todo{ } & \todo{ } \\
+FPS                        & \todo{ } & \todo{ } & \todo{ } \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+A Tabela~\ref{tab:detect} resume a comparação. \todo{Discutir: qual o detetor com maior AP em cada subconjunto, a queda de AP nas caras pequenas (Hard), o compromisso precisão/tempo, e se a diferença de latência se mantém em CPU.} Como verificação de sanidade, o autor da implementação do RetinaFace-MobileNetV2 reporta, em tamanho original, AP de $94{,}04\%$, $92{,}26\%$ e $83{,}59\%$ nos subconjuntos Easy, Medium e Hard \cite{retinarepo}; os nossos valores usam um protocolo diferente (\emph{letterbox} a $640$), por isso não são diretamente comparáveis.
+
+\emph{Robustez qualitativa.} \todo{Figura com exemplos de pequenas faces, pose extrema, oclusão parcial e várias caras na mesma imagem, e comentário sobre onde cada detetor falha ou produz falsos positivos.}
+
+\subsection{Licenças e utilização permitida}
+
+O código do InsightFace é MIT, mas os modelos pré-treinados que distribui, incluindo o \texttt{buffalo\_l} e o SCRFD, são para \textbf{investigação não comercial} \cite{insightface}; esta utilização académica é compatível, e não redistribuímos os pesos. O código do \texttt{retinaface-pytorch} é MIT \cite{retinarepo}; \todo{verificar os termos dos pesos \texttt{retinaface\_mv2.pth} e do WIDER FACE}. O UTKFace é disponibilizado apenas para investigação não comercial \cite{utkpage}, pelo que os modelos treinados com ele não devem ser usados comercialmente nem redistribuídos.
+
+\section{Estimação de Idade e Género}
+
+\subsection{Metodologia}
+
+Em vez de duas redes independentes, usamos uma rede multi-tarefa \cite{caruana}: um único \emph{backbone} pré-treinado na ImageNet (ResNet-18 \cite{resnet} ou MobileNetV3-Small \cite{mobilenetv3}) cuja última camada de classificação é substituída pela identidade, produzindo um vetor de $512$ ou $1024$ dimensões, respetivamente. Esse vetor alimenta duas cabeças paralelas, \texttt{age\_head} e \texttt{gender\_head}, cada uma com \emph{Dropout} $0{,}2$, uma camada linear de $128$ unidades, ReLU e uma projeção linear para um escalar.
+
+\emph{Idade como regressão contínua, discretizada depois.} Tratar a idade como classificação em 5 faixas (0--12, 13--19, 20--39, 40--59, 60+) com entropia cruzada penalizaria igualmente prever 20 anos para uma idade real de 19 e prever 75, porque as duas previsões estão na faixa errada. Com regressão, o erro é proporcional à distância em anos, e a faixa obtém-se depois arredondando a previsão e aplicando os limiares. Isto permite reportar métricas de regressão e de classificação com o mesmo modelo. Não treinámos um classificador direto de faixas, nem abordagens ordinais ou baseadas em distribuições (como o DEX \cite{dex}), pelo que não comparamos com elas.
+
+A função de perda é
+\begin{equation}
+\mathcal{L} = w_{\text{age}}\,\mathcal{L}_{\text{SmoothL1}}(\hat{y},y) + w_{\text{gender}}\,\mathcal{L}_{\text{BCE}}(z,g),
+\end{equation}
+com $w_{\text{age}}=0{,}1$, $w_{\text{gender}}=1{,}0$ e $\mathcal{L}_{\text{SmoothL1}}=\tfrac{1}{2\beta}d^2$ se $|d|<\beta$ e $|d|-\tfrac{\beta}{2}$ caso contrário ($d=\hat{y}-y$, $\beta=2$). Escolhemos a SmoothL1 pela robustez a anotações erradas, e a BCE sobre o logit porque o género é binário. Os pesos servem para equilibrar a ordem de grandeza das duas perdas, já que um erro de idade é de vários anos e a BCE é inferior a $1$.
+
+\emph{Métricas.} Para $N$ imagens, com $g(\cdot)$ a discretização em faixas:
+\begin{align}
+\mathrm{MAE} &= \tfrac{1}{N}\textstyle\sum_i|\hat{y}_i-y_i|, \quad
+\mathrm{RMSE} = \sqrt{\tfrac{1}{N}\textstyle\sum_i(\hat{y}_i-y_i)^2},\\
+\mathrm{ACC}_{\leq5} &= \tfrac{1}{N}\textstyle\sum_i\mathbf{1}(|\hat{y}_i-y_i|\leq5), \quad
+\mathrm{ACC}_{\text{faixa}} = \tfrac{1}{N}\textstyle\sum_i\mathbf{1}(g(\hat{y}_i)=g(y_i)).
+\end{align}
+Para o género reportamos, por classe $c$, a precisão $P_c=\tfrac{TP_c}{TP_c+FP_c}$, o \emph{recall} $R_c=\tfrac{TP_c}{TP_c+FN_c}$, o $F_1=\tfrac{2P_cR_c}{P_c+R_c}$ e a matriz de confusão, como pede o enunciado, e não apenas a exatidão.
+
+\subsection{Dados e protocolo experimental}
+
+Usámos o UTKFace \cite{utkface} (imagens \emph{in the wild}, idades de 0 a 116 anos), com a idade e o género no nome do ficheiro (género $0$ = masculino, $1$ = feminino, segundo a convenção do dataset). Os conjuntos de treino, validação e teste são uma divisão aleatória \textbf{por imagem}, $70/15/15\%$, com semente $42$, definida num manifesto único e usada por todos os modelos: o teste tem $3615$ imagens, a validação \todo{N} e o treino \todo{N}. O UTKFace não inclui identidades, por isso a mesma pessoa pode aparecer em conjuntos diferentes, o que torna os resultados de teste ligeiramente otimistas. O \emph{checkpoint} é escolhido pelo MAE de validação; o conjunto de teste só é usado para os resultados finais.
+
+\begin{table}[t]
+\centering
+\caption{Configuração experimental.}
+\label{tab:config}
+\footnotesize
+\begin{tabular}{p{0.38\linewidth}p{0.55\linewidth}}
+\toprule
+Parâmetro & Valor \\
+\midrule
+Pré-processamento 1 (\emph{aligned}) & 5 \emph{landmarks}, recorte $128\times128$, \emph{zoom} $0{,}7$ \\
+Pré-processamento 2 (\emph{bbox}) & Caixa com margem $25\%$, recorte $128\times128$ \\
+Entrada da rede & Recorte $128\to224$ (\texttt{Resize} bilinear), normalização ImageNet \\
+\emph{Backbones} & ResNet-18 ($11{,}31$ M parâmetros); MobileNetV3-Small ($1{,}78$ M) \\
+Otimizador & AdamW, $\mathrm{lr}=3\times10^{-4}$, \emph{weight decay} $10^{-4}$ \cite{adamw} \\
+\emph{Scheduler} & Cosine annealing \cite{sgdr} \\
+Treino & 15 épocas, \emph{batch} 64, pesos iniciais ImageNet \\
+\emph{Data augmentation} & Inversão horizontal ($p=0{,}5$), \texttt{ColorJitter} (brilho e contraste $0{,}15$) \\
+Hardware de treino & GPU NVIDIA Tesla T4 (Google Colab) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O recorte é feito a $128$~px e depois redimensionado para $224$~px. Na aplicação em tempo real repete-se exatamente a mesma cadeia (recorte a $128$, \texttt{Resize} da mesma biblioteca, normalização): fazer o recorte diretamente a $224$ dá imagens mais nítidas do que as vistas em treino, e diferenças deste tipo entre treino e utilização degradam o desempenho \cite{touvron}.
+
+\subsection{Resultados na validação}
+
+\begin{table}[t]
+\centering
+\caption{Métricas na partição de validação (épocas selecionadas).}
+\label{tab:val}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llccc}
+\toprule
+Modelo & Época & MAE (anos) & Acc faixa & Acc género \\
+\midrule
+\multirow{4}{*}{ResNet-18 (\emph{aligned})}
+ & 1  & 5,82 & 77,3\% & 93,3\% \\
+ & 5  & 5,61 & 78,3\% & 93,7\% \\
+ & 10 & 4,79 & 81,0\% & 94,9\% \\
+ & 15 (melhor) & 4,65 & 81,7\% & 95,2\% \\
+\midrule
+\multirow{4}{*}{ResNet-18 (\emph{bbox})}
+ & 1  & 6,38 & 74,9\% & 91,8\% \\
+ & 5  & 5,23 & 78,9\% & 93,5\% \\
+ & 10 & 4,85 & 80,8\% & 94,6\% \\
+ & 15 (melhor) & 4,73 & 81,6\% & 94,8\% \\
+\midrule
+\multirow{4}{*}{MobileNetV3-S (\emph{aligned})}
+ & 1  & 7,92 & 66,6\% & 91,8\% \\
+ & 5  & 5,67 & 77,6\% & 92,0\% \\
+ & 10 & 5,17 & 79,2\% & 94,4\% \\
+ & 15 (melhor) & 5,11 & 79,6\% & 94,6\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\safeinclude{width=0.8\textwidth}{curvas_treino_mae.png}
+\caption{Esquerda: MAE de validação por época. Direita: MAE de treino (tracejado) e de validação (contínuo).}
+\label{fig:curvas}
+\end{figure*}
+
+A Tabela~\ref{tab:val} e a Figura~\ref{fig:curvas} mostram a evolução do treino. A convergência não é monótona: o ResNet-18 \emph{aligned} passa de $5{,}82$ anos na época 1 para $7{,}18$ na época 2, quando a taxa de aprendizagem é máxima, e só fica abaixo de $5$ anos a partir da época 6. Depois disso o MAE de validação desce lentamente, e a melhor época foi a última nos três modelos, o que é coerente com a taxa de aprendizagem a chegar a zero no \emph{cosine annealing}; não podemos excluir que mais épocas melhorassem ligeiramente.
+
+Há \emph{overfitting} claro: no ResNet-18 \emph{aligned} o MAE de treino na época 15 é $2{,}41$ anos, contra $4{,}65$ na validação, e a exatidão de género é $99{,}8\%$ no treino e $95{,}2\%$ na validação. O MobileNetV3-Small tem uma diferença menor ($3{,}28$ contra $5{,}11$ anos), o que é plausível com menos capacidade. A perda de validação total não acompanha o MAE: no ResNet-18 \emph{aligned} tem o mínimo na época 6 ($0{,}56$) e termina em $0{,}58$, enquanto o MAE continua a melhorar. Como $w_{\text{age}}=0{,}1$, a perda é dominada pela BCE do género, por isso é provável que o modelo fique demasiado confiante nos erros de género; não testámos esta hipótese.
+
+\subsection{Resultados no conjunto de teste}
+
+\begin{table}[t]
+\centering
+\caption{Desempenho no conjunto de teste ($3615$ imagens) e latência por cara (1 imagem, $224\times224$, apenas a rede).}
+\label{tab:test}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Métrica & R18 \emph{aligned} & R18 \emph{bbox} & MNv3-S \emph{aligned} \\
+\midrule
+Parâmetros (M)          & 11,31 & 11,31 & 1,78 \\
+Latência GPU T4 (ms)    & 3,84  & 4,09  & 5,31 \\
+Latência CPU (ms)       & 20,99 & 21,37 & 12,90 \\
+MAE (anos)              & 4,46  & 4,57  & 5,10 \\
+RMSE (anos)             & 6,56  & 6,67  & 7,42 \\
+Acc $\leq5$ anos        & 68,0\%  & 66,0\%  & 62,5\% \\
+Acc faixa etária        & 83,07\% & 82,32\% & 79,14\% \\
+Acc género              & 95,19\% & 94,77\% & 94,16\% \\
+Erros entre faixas vizinhas & 96,6\% & 96,4\% & 93,5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A Tabela~\ref{tab:test} apresenta os resultados finais, que são os valores a considerar como desempenho do sistema. O MAE de teste (\,$4{,}46$ anos para o melhor modelo) é coerente com o de validação ($4{,}65$). A latência é medida com $10$ iterações de aquecimento e $100$ repetições; a de GPU foi medida no Colab e a de CPU num portátil com \todo{modelo do CPU}, em ambos os casos com uma única medição, pelo que diferenças de $\sim\!0{,}4$~ms entre \emph{aligned} e \emph{bbox} (mesma rede) são ruído.
+
+\subsection{Erro por faixa etária}
+
+\begin{table*}[t]
+\centering
+\caption{MAE e viés (previsto $-$ real, em anos) por faixa etária real, no teste. R18-al = ResNet-18 \emph{aligned}, R18-bb = ResNet-18 \emph{bbox}, MNv3 = MobileNetV3-Small \emph{aligned}.}
+\label{tab:faixas}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lccccccc}
+\toprule
+Faixa & $n$ & MAE R18-al & MAE R18-bb & MAE MNv3 & Viés R18-al & Viés R18-bb & Viés MNv3 \\
+\midrule
+0--12  & 563  & 2,03 & 2,23 & 2,43 & $+1{,}10$ & $+1{,}26$ & $+1{,}22$ \\
+13--19 & 178  & 4,51 & 4,31 & 5,50 & $+2{,}57$ & $+2{,}46$ & $+2{,}58$ \\
+20--39 & 1779 & 3,86 & 3,99 & 4,37 & $+0{,}82$ & $+0{,}75$ & $+0{,}86$ \\
+40--59 & 663  & 6,18 & 6,33 & 7,01 & $-2{,}60$ & $-2{,}71$ & $-2{,}96$ \\
+60+    & 432  & 7,41 & 7,44 & 8,49 & $-4{,}37$ & $-4{,}12$ & $-4{,}42$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\safeinclude{width=0.8\textwidth}{eval_resnet18_aligned.png}
+\caption{ResNet-18 \emph{aligned} no teste. Esquerda: idade real contra prevista. Direita: matriz de confusão das 5 faixas obtidas a partir da regressão.}
+\label{fig:eval}
+\end{figure*}
+
+A Tabela~\ref{tab:faixas} mostra um padrão consistente nos três modelos. O viés muda de sinal com a idade: as caras jovens são sobrestimadas e as mais velhas subestimadas ($-4{,}37$ anos no 60+), e o erro absoluto cresce com a idade. É o comportamento de uma regressão que tende para a média da população; o UTKFace concentra-se nos 20--39 anos e tem poucos exemplos acima dos 60 ($432$ de $3615$ no teste). Parte do aumento do erro com a idade deve-se também à maior ambiguidade da idade aparente nas idades mais altas.
+
+A faixa 13--19 tem a exatidão mais baixa ($39{,}9\%$ no ResNet-18 \emph{aligned}, contra mais de $90\%$ nas faixas 0--12 e 20--39). Duas razões compatíveis com os dados: a faixa tem apenas $7$ anos de largura, e o MAE nela ($4{,}5$ anos) é superior a metade dessa largura, pelo que um erro típico faz a previsão sair da faixa; e tem poucas imagens ($n=178$). Por isso a exatidão por faixa depende da largura da faixa e não apenas da qualidade do modelo.
+
+Dos erros de faixa, $96{,}6\%$ (ResNet-18 \emph{aligned}) e $96{,}4\%$ (\emph{bbox}) ocorrem entre faixas vizinhas, o que corresponde a cerca de $21$ e $23$ erros não vizinhos em $612$ e $639$ erros; no MobileNetV3-Small são $93{,}5\%$ (cerca de $49$ em $754$). Isto é consistente com uma regressão que preserva a estrutura métrica da idade, mas não é, por si só, uma vantagem sobre a classificação, porque não treinámos um classificador de faixas para comparar.
+
+\subsection{Género: precisão, \emph{recall} e matriz de confusão}
+
+\begin{table}[t]
+\centering
+\caption{Género no teste: matriz de confusão e métricas por classe (ResNet-18 \emph{aligned}). Preencher com a saída do \texttt{analyze\_predictions.py}.}
+\label{tab:genero}
+\footnotesize
+\begin{tabular}{lcc|ccc}
+\toprule
+Real $\backslash$ Previsto & Masc. & Fem. & Precisão & \emph{Recall} & $F_1$ \\
+\midrule
+Masculino & \todo{ } & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+Feminino  & \todo{ } & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+\midrule
+\multicolumn{6}{l}{Macro-$F_1$: \todo{ }\quad Acerto balanceado: \todo{ }} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A exatidão global do género no teste é de $95{,}19\%$ (ResNet-18 \emph{aligned}), $94{,}77\%$ (\emph{bbox}) e $94{,}16\%$ (MobileNetV3-Small). A Tabela~\ref{tab:genero} desagrega este valor por classe. \todo{Discutir: se a precisão e o \emph{recall} são equilibrados entre as duas classes, qual o tipo de erro mais frequente e se existe um desequilíbrio entre classes.}
+
+\subsection{Desempenho por grupo demográfico}
+
+\begin{table*}[t]
+\centering
+\caption{Teste por grupo (ResNet-18 \emph{aligned}). A raça é o rótulo do UTKFace (5 categorias grosseiras) e serve só para diagnosticar diferenças de desempenho. Preencher com a saída do \texttt{analyze\_predictions.py}.}
+\label{tab:demo}
+\footnotesize
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{lcccc}
+\toprule
+Grupo & $n$ & MAE (anos) & Viés (anos) & Acc género \\
+\midrule
+Masculino & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+Feminino  & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+\midrule
+White  & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+Black  & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+Asian  & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+Indian & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+Others & \todo{ } & \todo{ } & \todo{ } & \todo{ } \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+O enunciado pede a discussão de diferenças de desempenho entre grupos demográficos. A Tabela~\ref{tab:demo} reporta o erro de idade e o acerto de género por género real e por raça. \todo{Discutir os números: quais os grupos com pior MAE/acerto, e se a diferença é maior do que a variação esperada para o $n$ de cada grupo. Grupos com poucas imagens não permitem conclusões.} Diferenças deste tipo são conhecidas na literatura: o \emph{Gender Shades} \cite{gendershades} mostrou disparidades interseccionais na classificação de género, e o FairFace \cite{fairface} nota que os datasets de caras costumam ter uma sub-representação de grupos não brancos, o que se reflete em desempenho desigual. O relatório do NIST sobre estimação de idade \cite{nist} inclui igualmente uma análise demográfica. A distribuição do UTKFace também não é equilibrada por raça nem por idade, pelo que os resultados globais escondem estas diferenças.
+
+\subsection{Incerteza e saídas de baixa confiança}
+
+\emph{Idade.} O regressor devolve um valor pontual, sem medida de incerteza. Podemos ainda quantificar a incerteza de forma empírica: um intervalo ``previsto $\pm k$ anos'' contém a idade real em $49{,}3\%$, $68{,}0\%$ e $89{,}4\%$ das vezes para $k=3,5,10$ no ResNet-18 \emph{aligned} ($47{,}9\%$, $66{,}0\%$ e $89{,}6\%$ no \emph{bbox}). Por isso a idade deve ser lida como uma estimativa aproximada, e um intervalo de $\pm5$ anos tem uma cobertura de cerca de dois terços, não de $95\%$.
+
+\emph{Género.} A aplicação mostra a probabilidade da classe prevista e marca o género como incerto (``?'') quando a confiança fica abaixo de um limiar. O limiar tem de ser escolhido na \textbf{validação} e só depois avaliado no teste. Com a saída do \texttt{analyze\_predictions.py} sobre a validação, escolhemos \todo{limiar} (cobertura \todo{X\%}, acerto nas respostas mantidas \todo{Y\%}), e no teste obtemos \todo{cobertura e acerto}.
+
+\subsection{\emph{Aligned} contra \emph{bounding box}}
+
+O ResNet-18 com alinhamento obteve ligeiramente melhores valores no teste: MAE $4{,}46$ contra $4{,}57$ anos, $\mathrm{ACC}_{\leq5}$ $68{,}0\%$ contra $66{,}0\%$, exatidão de faixa $83{,}07\%$ contra $82{,}32\%$ e de género $95{,}19\%$ contra $94{,}77\%$. Por faixa (Tabela~\ref{tab:faixas}), o alinhamento tem MAE inferior em 4 das 5 faixas, mas as diferenças são de $0{,}03$ a $0{,}2$ anos. Com uma só execução e uma só semente por configuração, \textbf{não podemos afirmar que a diferença seja significativa}. A explicação de que o alinhamento remove o fundo e normaliza a rotação é uma hipótese que não testámos; além disso o UTKFace é maioritariamente frontal, pelo que a vantagem poderia ser maior com cabeças rodadas, como na webcam. \todo{Se testar com a webcam em \texttt{--mode aligned} e \texttt{--mode bbox}, reportar o que observou.}
+
+\subsection{Capacidade contra eficiência}
+
+O MobileNetV3-Small tem $6{,}4\times$ menos parâmetros do que o ResNet-18 ($1{,}78$ M contra $11{,}31$ M) e custa menos em precisão do que em tamanho: o MAE sobe $0{,}64$ anos ($4{,}46\to5{,}10$), $\mathrm{ACC}_{\leq5}$ desce $5{,}5$ pontos percentuais, a exatidão de faixa $3{,}9$ e a de género $1{,}0$. Em GPU, com uma imagem de cada vez, o MobileNet é \emph{mais lento} ($5{,}31$ contra $3{,}84$ ms), o que é provável que se deva ao grande número de camadas pequenas (convoluções em profundidade), cujo custo de lançamento domina quando o \emph{batch} é $1$ \cite{mobilenetv3}; em CPU inverte-se e é $1{,}6\times$ mais rápido ($12{,}90$ contra $20{,}99$ ms). Esta medição é única e a explicação não foi testada.
+
+\subsection{Tempo real}
+
+A latência da rede de atributos ($\sim$\,$4$~ms por cara em GPU, $\sim$\,$13$--$21$~ms em CPU) não inclui a deteção nem o pré-processamento, por isso não permite concluir o desempenho do sistema completo. Com o \texttt{webcam\_inference\_attributes.py} medimos o ciclo completo: \todo{FPS médio, latência média e p95, tempo de deteção e de atributos por frame, e hardware}. \todo{Observações qualitativas com 4 a 5 pessoas de idade conhecida: erro observado em anos, e efeito da pose, distância e iluminação.}
+
+\section{Limitações e Considerações Éticas}
+\label{sec:etica}
+
+\textbf{Idade aparente.} A rede estima a idade \emph{aparente} a partir da cara, não a cronológica. O relatório do NIST \cite{nist} mostra que as estimativas de idade variam com a expressão facial e com o uso de óculos, e o erro aumenta com a rotação da cabeça, o que também esperamos na webcam.
+
+\textbf{Anotações.} O UTKFace foi recolhido na internet e, segundo a sua descrição e a literatura \cite{jung}, as anotações resultaram de um algoritmo (DEX) com verificação manual, por isso contêm ruído e não são uma verdade fundamental. O erro de teste, calculado contra estes rótulos, é por isso uma estimativa otimista do erro real. A raça é uma categoria grosseira de cinco valores (``Others'' agrega grupos muito diferentes), usada aqui só para auditar desempenho.
+
+\textbf{Género.} O rótulo é binário e definido pelo dataset; descreve uma \emph{apresentação de género aparente} e nunca deve ser interpretado como identidade de género. Um sistema que force sempre uma de duas classes erra por construção para pessoas que não se encaixam nelas, e por isso marcamos as previsões de baixa confiança como incertas.
+
+\textbf{Desempenho desigual.} As diferenças entre grupos (secção anterior) significam que o mesmo sistema não é igualmente fiável para todos; o desequilíbrio do UTKFace por raça e idade \cite{fairface} contribui para isso.
+
+\textbf{Atributos sensíveis.} Inferir idade, género ou origem a partir da aparência é um risco de privacidade e de discriminação. A aplicação é um demonstrador académico: processa o vídeo localmente, não envia imagens nem recortes para serviços externos, e só guarda um recorte em disco se o utilizador o pedir explicitamente (tecla \texttt{s}, para depuração). Não deve ser usada para vigilância, controlo de acessos ou qualquer decisão com consequências para pessoas.
+
+\textbf{Limitações metodológicas.} Uma execução e uma semente por configuração; divisão aleatória por imagem, sem identidades, com possível fuga de identidade; não avaliámos num dataset independente \todo{se avaliar o FG-NET, acrescentar o MAE aqui}; não treinámos um classificador de faixas nem um modelo ordinal para comparação.
+
+\section{Conclusões}
+
+Na estimação de idade e género, a configuração ResNet-18 com alinhamento obteve o melhor desempenho no teste: MAE de $4{,}46$ anos, $68{,}0\%$ das previsões com erro até $5$ anos, $83{,}07\%$ de exatidão nas 5 faixas e $95{,}19\%$ no género, com $3{,}84$~ms por cara em GPU. A vantagem sobre o recorte por caixa ($4{,}57$ anos) é pequena e, com uma só execução, não é conclusiva. O MobileNetV3-Small, com $6{,}4\times$ menos parâmetros, tem um erro maior ($5{,}10$ anos) mas é mais rápido em CPU ($12{,}90$ contra $20{,}99$ ms). Em todos os modelos o erro cresce com a idade, com viés para a média da população, e a maioria dos erros de faixa ocorre entre faixas vizinhas. \todo{Conclusão sobre os detetores: qual escolher para a aplicação e porquê, com base na Tabela~\ref{tab:detect}.} \todo{Conclusão sobre género e diferenças demográficas, depois de preencher as Tabelas~\ref{tab:genero} e~\ref{tab:demo}.}
+
+\begin{thebibliography}{99}
+
+\bibitem{retinaface} J. Deng, J. Guo, Y. Zhou, J. Yu, I. Kotsia, S. Zafeiriou, ``RetinaFace: Single-stage dense face localisation in the wild,'' arXiv:1905.00641, 2019.
+\bibitem{scrfd} J. Guo, J. Deng, A. Lattas, S. Zafeiriou, ``Sample and computation redistribution for efficient face detection,'' in \emph{ICLR}, 2022.
+\bibitem{arcface} J. Deng, J. Guo, N. Xue, S. Zafeiriou, ``ArcFace: Additive angular margin loss for deep face recognition,'' in \emph{CVPR}, 2019.
+\bibitem{insightface} InsightFace project and model zoo. \url{https://github.com/deepinsight/insightface}
+\bibitem{retinarepo} ``yakhyo'' (utilizador do GitHub), \emph{retinaface-pytorch}. \url{https://github.com/yakhyo/retinaface-pytorch}
+\bibitem{widerface} S. Yang, P. Luo, C. C. Loy, X. Tang, ``WIDER FACE: A face detection benchmark,'' in \emph{CVPR}, 2016.
+\bibitem{mobilenetv2} M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, L.-C. Chen, ``MobileNetV2: Inverted residuals and linear bottlenecks,'' in \emph{CVPR}, 2018.
+\bibitem{mobilenetv3} A. Howard \emph{et al.}, ``Searching for MobileNetV3,'' in \emph{ICCV}, 2019.
+\bibitem{resnet} K. He, X. Zhang, S. Ren, J. Sun, ``Deep residual learning for image recognition,'' in \emph{CVPR}, 2016.
+\bibitem{caruana} R. Caruana, ``Multitask learning,'' \emph{Machine Learning}, vol. 28, 1997.
+\bibitem{dex} R. Rothe, R. Timofte, L. Van Gool, ``Deep expectation of real and apparent age from a single image without facial landmarks,'' \emph{Int. J. Computer Vision}, vol. 126, 2018.
+\bibitem{utkface} Z. Zhang, Y. Song, H. Qi, ``Age progression/regression by conditional adversarial autoencoder,'' in \emph{CVPR}, 2017.
+\bibitem{utkpage} UTKFace dataset. \url{https://susanqq.github.io/UTKFace/}
+\bibitem{adamw} I. Loshchilov, F. Hutter, ``Decoupled weight decay regularization,'' in \emph{ICLR}, 2019.
+\bibitem{sgdr} I. Loshchilov, F. Hutter, ``SGDR: Stochastic gradient descent with warm restarts,'' in \emph{ICLR}, 2017.
+\bibitem{touvron} H. Touvron, A. Vedaldi, M. Douze, H. Jégou, ``Fixing the train-test resolution discrepancy,'' in \emph{NeurIPS}, 2019.
+\bibitem{nist} K. Hanaoka, P. Grother, M. Ngan, J. Yang, G. Quinn, A. Hom, ``Face analysis technology evaluation: Age estimation and verification,'' NIST IR 8525, 2024. doi:10.6028/NIST.IR.8525
+\bibitem{fairface} K. Kärkkäinen, J. Joo, ``FairFace: Face attribute dataset for balanced race, gender, and age for bias measurement and mitigation,'' in \emph{WACV}, 2021.
+\bibitem{gendershades} J. Buolamwini, T. Gebru, ``Gender shades: Intersectional accuracy disparities in commercial gender classification,'' in \emph{Proc. Machine Learning Research}, vol. 81, 2018.
+\bibitem{jung} S. Jung, S. Chun, T. Moon, ``Learning fair classifiers with partially annotated group labels,'' in \emph{CVPR}, 2022 (material suplementar, secção sobre licença dos datasets).
+
+\end{thebibliography}
+
+\end{document}

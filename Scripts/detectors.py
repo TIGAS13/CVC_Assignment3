@@ -72,8 +72,8 @@ class RetinaFaceDetector:
     def detect(self, frame):
         torch = self.torch
         image, factor = self._letterbox(frame)
-        image = np.float32(image) - self.rgb_mean
-        tensor = torch.from_numpy(image.transpose(2, 0, 1)).unsqueeze(0).to(self.device)
+        image = np.float32(image) - np.float32(self.rgb_mean)
+        tensor = torch.from_numpy(image.transpose(2, 0, 1)).unsqueeze(0).float().to(self.device)
 
         with torch.no_grad():
             loc, conf, landms = self.model(tensor)

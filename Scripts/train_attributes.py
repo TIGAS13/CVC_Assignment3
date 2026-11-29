@@ -63,7 +63,7 @@ def load_samples(data_dir: str, csv_path: str = None):
     else:
         # Fallback: formato UTKFace (ex.: 25_0_1_20170116.jpg -> age=25, gender=0)
         for ext in ("*.jpg", "*.jpeg", "*.png"):
-            for p in data_dir.rglob(ext):
+            for p in sorted(data_dir.rglob(ext)):  # sorted: ordem igual em qualquer máquina
                 parts = p.stem.split("_")
                 if len(parts) >= 2 and parts[0].isdigit() and parts[1] in ("0", "1"):
                     samples.append((str(p), float(parts[0]), int(parts[1])))

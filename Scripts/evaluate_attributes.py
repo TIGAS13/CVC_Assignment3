@@ -47,6 +47,29 @@ def save_emotion_figure(y_true, y_pred, metrics, tag, out_dir):
     return fig_path
 
 
+def group_report(y_true, y_pred):
+    """MAE por faixa etária (real) e % de erros de faixa que são entre faixas vizinhas."""
+    true_g = np.array([age_to_group_idx(a) for a in y_true])
+    pred_g = np.array([age_to_group_idx(a) for a in y_pred])
+
+    rows = []
+    for g, name in enumerate(AGE_GROUPS):
+        mask = true_g == g
+        if mask.sum() == 0:
+            continue
+        rows.append({
+            "faixa": name,
+            "n": int(mask.sum()),
+            "mae": float(np.mean(np.abs(y_true[mask] - y_pred[mask]))),
+            "bias": float(np.mean(y_pred[mask] - y_true[mask])),  # >0 = sobrestima
+            "acc_faixa": float(np.mean(pred_g[mask] == true_g[mask])),
+        })
+
+    wrong = true_g != pred_g
+    adjacent = float(np.mean(np.abs(true_g[wrong] - pred_g[wrong]) == 1)) if wrong.any() else 1.0
+    return rows, adjacent, true_g, pred_g
+
+
 def main():
     parser = argparse.ArgumentParser(description="Avaliação dos modelos de Idade + Género + Emoção")
     parser.add_argument("--checkpoint", type=str, required=True, help="Caminho para o .pt treinado")
@@ -65,8 +88,15 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ckpt = torch.load(args.checkpoint, map_location=device)
     backbone_name = ckpt.get("backbone", "resnet18")
-    crop_mode = ckpt.get("crop_mode", "aligned")
+    # checkpoints antigos não têm crop_mode: deduz-se pelo nome da pasta
+    crop_mode = ckpt.get("crop_mode") or ("bbox" if "bbox" in Path(args.data_dir).name else "aligned")
     img_size = ckpt.get("img_size", 224)
+    print(f"Dispositivo: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
+
+    # evita avaliar um modelo com recortes diferentes dos do treino (ex.: aligned com bbox)
+    crops_name = ckpt.get("crops_name")
+    if crops_name and crops_name != Path(args.data_dir).name:
+        print(f"AVISO: o modelo foi treinado com '{crops_name}' mas --data-dir é '{Path(args.data_dir).name}'")
 
     model = MultiTaskFaceAttributes(backbone_name=backbone_name, pretrained=False).to(device)
     # strict=False: checkpoints antigos (só idade + género) não têm a sentiment_head
@@ -86,12 +116,18 @@ def main():
     if args.val_csv:
         val_samples = load_samples(args.data_dir, args.val_csv)
         utk_desc = f"CSV {args.val_csv}"
+        # o load_samples ignora em silêncio os ficheiros que não existem: confirma a contagem
+        n_csv = sum(1 for _ in open(args.val_csv, encoding="utf-8")) - 1
+        print(f"Imagens avaliadas: {len(val_samples)} (linhas no CSV: {n_csv})")
+        if len(val_samples) < n_csv:
+            print("AVISO: faltam imagens na pasta de recortes; os resultados não são sobre o conjunto completo.")
     elif split_source == "manifest":
         val_samples = load_manifest_samples(args.data_dir, args.split)
         utk_desc = f"manifesto, split '{args.split}'"
     else:
         # Checkpoints antigos: treinados com o 80/20 aleatório, que não é
         # compatível com o manifesto (o 'test' do manifesto esteve no treino).
+        print("AVISO: sem --val-csv, o split é aleatório e pode incluir imagens vistas no treino.")
         all_samples = load_samples(args.data_dir)
         rng = np.random.default_rng(42)
         indices = rng.permutation(len(all_samples))
@@ -145,6 +181,14 @@ def main():
     print(f"Erro <= 5 anos:      {metrics['within_5']*100:.1f}%")
     print(f"Acc Faixa Etária:    {metrics['age_group_acc']*100:.2f}%")
     print(f"Acc Género:          {metrics['gender_acc']*100:.2f}%")
+    y_true, y_pred = metrics["y_true"], metrics["y_pred"]
+    rows, adjacent, true_g, pred_g = group_report(y_true, y_pred)
+    print("\nPor faixa etária (real):")
+    print(f"{'faixa':>7} {'n':>6} {'MAE':>7} {'viés':>7} {'acc':>7}")
+    for r in rows:
+        print(f"{r['faixa']:>7} {r['n']:>6} {r['mae']:>7.2f} {r['bias']:>+7.2f} {r['acc_faixa']*100:>6.1f}%")
+    print(f"Erros de faixa que são entre faixas vizinhas: {adjacent*100:.1f}%")
+
     if sent_metrics is not None:
         print(f"Acc Emoção:          {sent_metrics['sent_acc']*100:.2f}%  (AffectNet {args.affectnet_split})")
         print(f"F1-macro Emoção:     {sent_metrics['sent_f1']:.3f}")
@@ -193,7 +237,8 @@ def main():
         json.dump(summary, f, indent=2, ensure_ascii=False)
     print(f"\nPrevisões e métricas guardadas em: {out_dir}")
 
-    y_true, y_pred = metrics["y_true"], metrics["y_pred"]
+    np.savetxt(out_dir / f"predictions_{tag}.csv", np.c_[y_true, y_pred],
+               delimiter=",", header="age_true,age_pred", comments="", fmt="%.3f")
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
     # 1. Dispersão Idade Real vs Prevista
@@ -206,8 +251,6 @@ def main():
     axes[0].grid(True, alpha=0.3)
 
     # 2. Matriz de Confusão das 5 Faixas Etárias (derivadas da regressão)
-    true_g = np.array([age_to_group_idx(a) for a in y_true])
-    pred_g = np.array([age_to_group_idx(a) for a in y_pred])
     cm = np.zeros((len(AGE_GROUPS), len(AGE_GROUPS)), dtype=int)
     for t, p in zip(true_g, pred_g):
         cm[t, p] += 1
