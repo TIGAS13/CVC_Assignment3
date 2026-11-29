@@ -1,0 +1,31 @@
+{
+  "protocolo": "A",
+  "descricao": "impostores reais (leave-one-person-out no face-identification)",
+  "limiar": 0.26162506802177427,
+  "criterio": "FPIR <= 0.01 nos impostores de validação",
+  "seed": 42,
+  "eer_val": {
+    "limiar": 0.252,
+    "eer": 0.04000000000000002
+  },
+  "validacao": {
+    "n_genuinos": 25,
+    "n_impostores": 25,
+    "rank1": 1.0,
+    "dir": 0.96,
+    "fnir": 0.040000000000000036,
+    "troca": 0.0,
+    "fpir": 0.0,
+    "rejeicao_unknown": 1.0
+  },
+  "teste": {
+    "n_genuinos": 25,
+    "n_impostores": 25,
+    "rank1": 1.0,
+    "dir": 1.0,
+    "fnir": 0.0,
+    "troca": 0.0,
+    "fpir": 0.04,
+    "rejeicao_unknown": 0.96
+  }
+}

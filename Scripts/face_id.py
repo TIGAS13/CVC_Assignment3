@@ -21,15 +21,15 @@ import numpy as np
 
 from alignment import align_face
 from detectors import build_detector
-from lab_common import onnx_providers, read_image
+from lab_common import ROOT, onnx_providers, read_image
 
-PASTA_SCRIPT = os.path.dirname(os.path.abspath(__file__))
-PASTA_DADOS = os.path.join(PASTA_SCRIPT, "face-identification")
+PASTA_DADOS = str(ROOT / "face-identification")   # na raiz do projeto (fora do git)
+PASTA_IMPOSTORES = str(ROOT / "gt_db")            # Georgia Tech Face DB: pessoas NÃO inscritas
 FICHEIRO_GALERIA = os.path.join(PASTA_DADOS, "galeria.npz")
 FICHEIRO_CACHE = "cache_embeddings.pkl"
 EXTENSOES = (".jpg", ".jpeg", ".png", ".bmp", ".ppm")
 
-DETETOR = "retinaface"     # o mesmo da webcam ("retinaface" ou "scrfd")
+DETETOR = "scrfd"          # o mesmo da webcam ("retinaface" exige o repositório retinaface-pytorch na raiz)
 DET_SIZE = 640             # aumentar (ex. 1024) se houver caras pequenas por detetar
 LIMIAR_DETECAO = 0.5       # confiança mínima de uma deteção (o 0.02 do WIDER é só para AP)
 

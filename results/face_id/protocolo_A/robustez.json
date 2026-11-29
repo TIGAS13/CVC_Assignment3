@@ -1,0 +1,343 @@
+{
+  "limiar": 0.26162506802177427,
+  "n_imagens": 50,
+  "degradacoes": [
+    {
+      "fator": "Resolução da cara",
+      "nivel": "original",
+      "x": 160.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7536771237850189,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "112px",
+      "x": 112.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7583081439137459,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "64px",
+      "x": 64.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.756188472211361,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "48px",
+      "x": 48.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7510998120903969,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "32px",
+      "x": 32.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7297445815801621,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.08
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "24px",
+      "x": 24.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.683708024919033,
+      "dir": 0.96,
+      "troca": 0.0,
+      "fpir": 0.08
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "16px",
+      "x": 16.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.5770274126529693,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Resolução da cara",
+      "nivel": "12px",
+      "x": 12.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.4718038779497147,
+      "dir": 0.96,
+      "troca": 0.0,
+      "fpir": 0.0
+    },
+    {
+      "fator": "Iluminação (gama)",
+      "nivel": "γ=0.3",
+      "x": 0.3,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.737584324479103,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Iluminação (gama)",
+      "nivel": "γ=0.5",
+      "x": 0.5,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7499060469865799,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.08
+    },
+    {
+      "fator": "Iluminação (gama)",
+      "nivel": "γ=1",
+      "x": 1.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7536771237850189,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Iluminação (gama)",
+      "nivel": "γ=2",
+      "x": 2.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7477302461862564,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Iluminação (gama)",
+      "nivel": "γ=3",
+      "x": 3.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7331316182017327,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Iluminação (gama)",
+      "nivel": "γ=4",
+      "x": 4.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7116118150949479,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Oclusão",
+      "nivel": "nenhuma",
+      "x": 0.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7536771237850189,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Oclusão",
+      "nivel": "boca",
+      "x": 1.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.680900787115097,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Oclusão",
+      "nivel": "olhos",
+      "x": 2.0,
+      "n": 50,
+      "detecao": 0.98,
+      "sim_media": 0.6404958178802412,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Oclusão",
+      "nivel": "máscara",
+      "x": 3.0,
+      "n": 50,
+      "detecao": 0.96,
+      "sim_media": 0.5418394161388278,
+      "dir": 0.94,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Oclusão",
+      "nivel": "metade lateral",
+      "x": 4.0,
+      "n": 50,
+      "detecao": 0.68,
+      "sim_media": 0.6083352486876881,
+      "dir": 0.66,
+      "troca": 0.0,
+      "fpir": 0.0
+    },
+    {
+      "fator": "Rotação no plano",
+      "nivel": "0°",
+      "x": 0.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7536771237850189,
+      "dir": 0.98,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Rotação no plano",
+      "nivel": "15°",
+      "x": 15.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.7583299046754837,
+      "dir": 1.0,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Rotação no plano",
+      "nivel": "30°",
+      "x": 30.0,
+      "n": 50,
+      "detecao": 1.0,
+      "sim_media": 0.75691641330719,
+      "dir": 1.0,
+      "troca": 0.0,
+      "fpir": 0.04
+    },
+    {
+      "fator": "Rotação no plano",
+      "nivel": "45°",
+      "x": 45.0,
+      "n": 50,
+      "detecao": 0.96,
+      "sim_media": 0.7683414009710153,
+      "dir": 0.96,
+      "troca": 0.0,
+      "fpir": 0.02
+    },
+    {
+      "fator": "Rotação no plano",
+      "nivel": "60°",
+      "x": 60.0,
+      "n": 50,
+      "detecao": 0.86,
+      "sim_media": 0.7575949375019517,
+      "dir": 0.86,
+      "troca": 0.0,
+      "fpir": 0.06
+    },
+    {
+      "fator": "Rotação no plano",
+      "nivel": "90°",
+      "x": 90.0,
+      "n": 50,
+      "detecao": 0.88,
+      "sim_media": 0.6746980866247957,
+      "dir": 0.88,
+      "troca": 0.0,
+      "fpir": 0.08
+    }
+  ],
+  "diversidade": [
+    {
+      "k": 2,
+      "diversidade": "pouca",
+      "indice_diversidade": 0.18534673750400543,
+      "amplitude_rotacao": 0.006409489714618151,
+      "rank1": 1.0,
+      "dir": 1.0,
+      "fpir": 0.04,
+      "sim_propria": 0.688082082271576
+    },
+    {
+      "k": 2,
+      "diversidade": "aleatória",
+      "indice_diversidade": 0.3666905164718628,
+      "amplitude_rotacao": 0.10724640232591709,
+      "rank1": 1.0,
+      "dir": 1.0,
+      "fpir": 0.04400000000000001,
+      "sim_propria": 0.712823583483696
+    },
+    {
+      "k": 2,
+      "diversidade": "muita",
+      "indice_diversidade": 0.5358023643493652,
+      "amplitude_rotacao": 0.1630213870666921,
+      "rank1": 1.0,
+      "dir": 1.0,
+      "fpir": 0.04,
+      "sim_propria": 0.7018820023536683
+    },
+    {
+      "k": 3,
+      "diversidade": "pouca",
+      "indice_diversidade": 0.2534462511539459,
+      "amplitude_rotacao": 0.07521410955087049,
+      "rank1": 1.0,
+      "dir": 1.0,
+      "fpir": 0.04,
+      "sim_propria": 0.7359974610805512
+    },
+    {
+      "k": 3,
+      "diversidade": "aleatória",
+      "indice_diversidade": 0.3717494010925293,
+      "amplitude_rotacao": 0.16100947751830164,
+      "rank1": 1.0,
+      "dir": 1.0,
+      "fpir": 0.053333333333333344,
+      "sim_propria": 0.7359301932652791
+    },
+    {
+      "k": 3,
+      "diversidade": "muita",
+      "indice_diversidade": 0.4683500826358795,
+      "amplitude_rotacao": 0.21049171310733072,
+      "rank1": 1.0,
+      "dir": 1.0,
+      "fpir": 0.04,
+      "sim_propria": 0.7304107832908631
+    }
+  ]
+}

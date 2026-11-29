@@ -231,9 +231,10 @@ def draw_confusion(ax, cm, title, show_ylabel=True):
     if show_ylabel:
         ax.set_ylabel("Emoção real")
     ax.set_title(title)
+    # Só as contagens, em letra legível no relatório; a cor dá a proporção por classe real (recall)
     for i in ticks:
         for j in ticks:
-            ax.text(j, i, f"{norm[i, j] * 100:.0f}%\n({cm[i, j]})", ha="center", va="center", fontsize=7,
+            ax.text(j, i, str(cm[i, j]), ha="center", va="center", fontsize=11,
                     color="white" if norm[i, j] > 0.5 else "black")
     return im
 

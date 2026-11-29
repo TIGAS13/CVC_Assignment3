@@ -1,0 +1,31 @@
+{
+  "protocolo": "B",
+  "descricao": "impostores do gt_db (outra base, outra câmara)",
+  "limiar": 0.18959428532218933,
+  "criterio": "FPIR <= 0.01 nos impostores de validação",
+  "seed": 42,
+  "eer_val": {
+    "limiar": 0.209,
+    "eer": 0.0
+  },
+  "validacao": {
+    "n_genuinos": 25,
+    "n_impostores": 375,
+    "rank1": 1.0,
+    "dir": 1.0,
+    "fnir": 0.0,
+    "troca": 0.0,
+    "fpir": 0.008,
+    "rejeicao_unknown": 0.992
+  },
+  "teste": {
+    "n_genuinos": 25,
+    "n_impostores": 375,
+    "rank1": 1.0,
+    "dir": 1.0,
+    "fnir": 0.0,
+    "troca": 0.0,
+    "fpir": 0.013333333333333334,
+    "rejeicao_unknown": 0.9866666666666667
+  }
+}

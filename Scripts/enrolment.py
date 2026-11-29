@@ -2,6 +2,7 @@
 #
 #   python enrolment.py joao          -> captura imagens do joao com a webcam
 #   python enrolment.py apagar joao   -> apaga todas as imagens e dados do joao
+#   python enrolment.py limpar        -> apaga a galeria e a cache de embeddings
 #
 # Teclas: ESPAÇO = tirar foto | N = saltar condição | Q = sair
 #
@@ -116,11 +117,21 @@ def apagar(nome):
     print(f"Dados de {nome} apagados. Volte a correr avaliar_face_id.py para criar a galeria nova.")
 
 
+def limpar():
+    """Apaga a galeria e a cache de embeddings (as imagens de cada pessoa ficam)."""
+    for f in [os.path.join(PASTA_DADOS, FICHEIRO_CACHE), FICHEIRO_GALERIA]:
+        if os.path.exists(f):
+            os.remove(f)
+    print("Galeria e cache apagadas. Volte a correr avaliar_face_id.py para criar a galeria nova.")
+
+
 if __name__ == "__main__":
     os.makedirs(PASTA_DADOS, exist_ok=True)
     if len(sys.argv) == 3 and sys.argv[1] == "apagar":
         apagar(sys.argv[2])
+    elif len(sys.argv) == 2 and sys.argv[1] == "limpar":
+        limpar()
     elif len(sys.argv) == 2:
         capturar(sys.argv[1])
     else:
-        print("Uso: python enrolment.py <nome>   |   python enrolment.py apagar <nome>")
+        print("Uso: python enrolment.py <nome> | apagar <nome> | limpar")

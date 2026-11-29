@@ -1,8 +1,9 @@
 """Aplicação em tempo real: deteção + idade + género + expressão facial (webcam ou vídeo).
 
-    python live_attributes.py --checkpoint ..\\checkpoints\\r18_ls01.pt
-    python live_attributes.py --checkpoint ..\\checkpoints\\r18_ls01.pt --topk 3 --classes 8
-    python live_attributes.py --checkpoint ..\\checkpoints\\r18_ls01.pt --source video.mp4 --save out.mp4
+    python live_attributes.py                                   (modelo r18_ls01 por omissão)
+    python live_attributes.py --topk 3 --classes 8
+    python live_attributes.py --source video.mp4 --save out.mp4
+    python live_attributes.py --checkpoint ..\\checkpoints\\outro_modelo.pt
 
 Teclas: q/ESC sair | k mostrar/esconder top-k | s guardar captura
 
@@ -27,7 +28,7 @@ import torch
 from alignment import make_crop
 from detectors import build_detector
 from evaluate_emotion7 import COMMON7, load_model, restrict7, utk_crop_config
-from lab_common import RESULTS, write_image
+from lab_common import RESULTS, ROOT, write_image
 from model import EMOTIONS
 
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -69,7 +70,7 @@ class Tracker:
         for box, pe, age, pf in zip(boxes, emo_probs, ages, p_fem):
             best = max(free, key=lambda t: iou(t["box"], box), default=None)
             if best is not None and iou(best["box"], box) >= self.iou_thr:
-                free.remove(best)
+                free = [t for t in free if t is not best]   # por identidade (o == compararia os arrays)
                 a = self.alpha
                 best["emo"] = (1 - a) * best["emo"] + a * pe
                 best["age"] = (1 - a) * best["age"] + a * age
@@ -118,7 +119,8 @@ def draw_face(frame, t, names, min_conf, topk, show_age):
 
 def main():
     p = argparse.ArgumentParser(description="Idade + género + expressão facial em tempo real")
-    p.add_argument("--checkpoint", required=True)
+    p.add_argument("--checkpoint", default=str(ROOT / "checkpoints" / "r18_ls01.pt"),
+                   help="modelo multi-tarefa (idade + género + emoção); por omissão o r18_ls01")
     p.add_argument("--source", default="0", help="índice da câmara ou caminho de um vídeo")
     p.add_argument("--detector", choices=["scrfd", "retinaface"], default="scrfd")
     p.add_argument("--det-size", type=int, default=640)
