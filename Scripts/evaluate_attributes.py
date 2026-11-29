@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -91,6 +92,7 @@ def main():
     # checkpoints antigos não têm crop_mode: deduz-se pelo nome da pasta
     crop_mode = ckpt.get("crop_mode") or ("bbox" if "bbox" in Path(args.data_dir).name else "aligned")
     img_size = ckpt.get("img_size", 224)
+    print("evaluate_attributes (versão com género)")  # para saberes que é a versão nova
     print(f"Dispositivo: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
 
     # evita avaliar um modelo com recortes diferentes dos do treino (ex.: aligned com bbox)
@@ -237,8 +239,15 @@ def main():
         json.dump(summary, f, indent=2, ensure_ascii=False)
     print(f"\nPrevisões e métricas guardadas em: {out_dir}")
 
-    np.savetxt(out_dir / f"predictions_{tag}.csv", np.c_[y_true, y_pred],
-               delimiter=",", header="age_true,age_pred", comments="", fmt="%.3f")
+    # uma linha por imagem (mesma ordem do CSV de teste): serve para o analyze_predictions.py
+    pd.DataFrame({
+        "name": [Path(s[0]).name for s in val_samples],
+        "age_true": y_true,
+        "age_pred": y_pred,
+        "gender_true": metrics["gender_true"],
+        "gender_prob": metrics["gender_prob"],
+    }).to_csv(out_dir / f"predictions_{tag}.csv", index=False, float_format="%.4f")
+    print(f"Previsões guardadas em: {out_dir / ('predictions_' + tag + '.csv')}")
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
     # 1. Dispersão Idade Real vs Prevista
